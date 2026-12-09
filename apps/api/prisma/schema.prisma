@@ -109,6 +109,7 @@ model OrganizationMember {
 model Project {
   id             String   @id @default(uuid())
   name           String
+  description    String?
   organizationId String
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt

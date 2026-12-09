@@ -35,6 +35,7 @@ export async function projectRoutes(app: FastifyInstance) {
       const p = await tx.project.create({
         data: {
           name: result.data.name,
+          description: result.data.description,
           organizationId: orgId,
         },
       });
@@ -46,7 +47,10 @@ export async function projectRoutes(app: FastifyInstance) {
         action: "PROJECT_CREATED",
         resourceType: "Project",
         resourceId: p.id,
-        metadata: { name: p.name }
+        metadata: {
+          name: p.name,
+          description: p.description,
+        },
       });
 
       return p;
@@ -143,6 +147,7 @@ export async function projectRoutes(app: FastifyInstance) {
         resourceId: id,
         metadata: {
           name: p.name,
+          description: p.description,
         },
       });
 

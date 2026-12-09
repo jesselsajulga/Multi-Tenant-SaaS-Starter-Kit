@@ -16,7 +16,7 @@ describe('Projects API', () => {
 
     const owner = await createTestUser(app, 'proj-owner');
     ownerCookies = owner.cookies;
-    
+
     const org = await createTestOrg(app, ownerCookies, 'Project Org');
     orgId = org.organization.id;
   });
@@ -31,10 +31,34 @@ describe('Projects API', () => {
       .set('Cookie', ownerCookies)
       .set('x-organization-id', orgId)
       .send({ name: 'Alpha Project' });
-      
+
     expect(response.status).toBe(201);
     expect(response.body.project.name).toBe('Alpha Project');
+    expect(response.body.project.description).toBeNull();
     projectId = response.body.project.id;
+  });
+
+  it('should create a project with a description', async () => {
+    const response = await request(app.server)
+      .post('/projects')
+      .set('Cookie', ownerCookies)
+      .set('x-organization-id', orgId)
+      .send({
+        name: 'Project With Description',
+        description: 'A project for testing descriptions',
+      });
+
+    expect(response.status).toBe(201);
+    expect(response.body.project.name).toBe('Project With Description');
+    expect(response.body.project.description).toBe(
+      'A project for testing descriptions'
+    );
+
+    await request(app.server)
+      .delete(`/projects/${response.body.project.id}`)
+      .set('Cookie', ownerCookies)
+      .set('x-organization-id', orgId)
+      .expect(200);
   });
 
   it('should list projects for the organization', async () => {
@@ -42,7 +66,7 @@ describe('Projects API', () => {
       .get(`/projects`)
       .set('Cookie', ownerCookies)
       .set('x-organization-id', orgId);
-      
+
     expect(response.status).toBe(200);
     expect(Array.isArray(response.body.projects)).toBe(true);
     expect(response.body.projects.length).toBeGreaterThanOrEqual(1);
@@ -54,7 +78,7 @@ describe('Projects API', () => {
       .get(`/projects/${projectId}`)
       .set('Cookie', ownerCookies)
       .set('x-organization-id', orgId);
-      
+
     expect(response.status).toBe(200);
     expect(response.body.project.id).toBe(projectId);
   });
@@ -65,9 +89,48 @@ describe('Projects API', () => {
       .set('Cookie', ownerCookies)
       .set('x-organization-id', orgId)
       .send({ name: 'Alpha Project Renamed' });
-      
+
     expect(response.status).toBe(200);
     expect(response.body.project.name).toBe('Alpha Project Renamed');
+  });
+
+  it('should update only the project description', async () => {
+    const response = await request(app.server)
+      .put(`/projects/${projectId}`)
+      .set('Cookie', ownerCookies)
+      .set('x-organization-id', orgId)
+      .send({
+        description: 'Updated project description',
+      });
+
+    expect(response.status).toBe(200);
+    expect(response.body.project.name).toBe('Alpha Project Renamed');
+    expect(response.body.project.description).toBe(
+      'Updated project description'
+    );
+  });
+
+  it('should clear the project description using null', async () => {
+    const response = await request(app.server)
+      .put(`/projects/${projectId}`)
+      .set('Cookie', ownerCookies)
+      .set('x-organization-id', orgId)
+      .send({
+        description: null,
+      });
+
+    expect(response.status).toBe(200);
+    expect(response.body.project.description).toBeNull();
+  });
+
+  it('should reject an update with no fields', async () => {
+    const response = await request(app.server)
+      .put(`/projects/${projectId}`)
+      .set('Cookie', ownerCookies)
+      .set('x-organization-id', orgId)
+      .send({});
+
+    expect(response.status).toBe(400);
   });
 
   it('should delete a project', async () => {
@@ -75,7 +138,7 @@ describe('Projects API', () => {
       .delete(`/projects/${projectId}`)
       .set('Cookie', ownerCookies)
       .set('x-organization-id', orgId);
-      
+
     expect(response.status).toBe(200);
     expect(response.body.message).toBe("Project deleted");
 
@@ -84,7 +147,20 @@ describe('Projects API', () => {
       .get(`/projects/${projectId}`)
       .set('Cookie', ownerCookies)
       .set('x-organization-id', orgId);
-      
+
     expect(getRes.status).toBe(404);
+  });
+
+  it('should reject descriptions longer than 500 characters', async () => {
+    const response = await request(app.server)
+      .post('/projects')
+      .set('Cookie', ownerCookies)
+      .set('x-organization-id', orgId)
+      .send({
+        name: 'Invalid Project',
+        description: 'A'.repeat(501),
+      });
+
+    expect(response.status).toBe(400);
   });
 });
