@@ -1,9 +1,16 @@
 
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import request from "supertest";
 import { buildApp } from "../src/app";
 import { FastifyInstance } from "fastify";
 import { createTestUser, createTestOrg } from "./test-utils";
+
+vi.mock("../src/storage/service", () => ({
+    createUploadUrl: vi.fn().mockResolvedValue("http://localhost:9000/saas-files/test-upload"),
+    getStoredObjectMetadata: vi.fn(),
+    createDownloadUrl: vi.fn().mockResolvedValue("http://localhost:9000/saas-files/test-download"),
+    deleteStoredObject: vi.fn().mockResolvedValue(undefined),
+}));
 
 describe("Folders API", () => {
     let app: FastifyInstance;
@@ -350,5 +357,116 @@ describe("Folders API", () => {
             .get(`/projects/${projectId}/folders`);
 
         expect(response.status).toBe(401);
+    });
+});
+
+describe("Folder listing and contents summary", () => {
+    let app: FastifyInstance;
+    let cookies: string[];
+    let orgId: string;
+    let projectId: string;
+
+    async function folder(name: string, parentId?: string) {
+        const res = await request(app.server)
+            .post(`/projects/${projectId}/folders`)
+            .set("Cookie", cookies)
+            .set("x-organization-id", orgId)
+            .send({ name, parentId });
+        return res.body.folder.id as string;
+    }
+
+    async function pendingFile(folderId: string, name: string) {
+        const res = await request(app.server)
+            .post(`/projects/${projectId}/files/upload-url`)
+            .set("Cookie", cookies)
+            .set("x-organization-id", orgId)
+            .send({ name, originalName: name, mimeType: "text/plain", size: 10, folderId });
+        expect(res.status).toBe(201);
+    }
+
+    beforeAll(async () => {
+        app = buildApp();
+        await app.ready();
+        const owner = await createTestUser(app, "folder-list-owner");
+        cookies = owner.cookies;
+        const org = await createTestOrg(app, cookies, "Folder List Org");
+        orgId = org.organization.id;
+        const project = await request(app.server)
+            .post("/projects")
+            .set("Cookie", cookies)
+            .set("x-organization-id", orgId)
+            .send({ name: "Folder List Project" });
+        projectId = project.body.project.id;
+    });
+
+    afterAll(async () => {
+        await app.close();
+    });
+
+    it("lists every folder with all=true", async () => {
+        const a = await folder("A");
+        const b = await folder("B", a);
+        const c = await folder("C", b);
+
+        const res = await request(app.server)
+            .get(`/projects/${projectId}/folders?all=true`)
+            .set("Cookie", cookies)
+            .set("x-organization-id", orgId);
+
+        expect(res.status).toBe(200);
+        const byId = new Map(res.body.folders.map((f: { id: string; parentId: string | null }) => [f.id, f.parentId]));
+        expect(byId.get(a)).toBeNull();
+        expect(byId.get(b)).toBe(a);
+        expect(byId.get(c)).toBe(b);
+    });
+
+    it("rejects all=true combined with parentId", async () => {
+        const a = await folder("Combo");
+        const res = await request(app.server)
+            .get(`/projects/${projectId}/folders?all=true&parentId=${a}`)
+            .set("Cookie", cookies)
+            .set("x-organization-id", orgId);
+
+        expect(res.status).toBe(400);
+    });
+
+    it("summarizes a folder's contents", async () => {
+        const a = await folder("Sum A");
+        const b = await folder("Sum B", a);
+        const c = await folder("Sum C", b);
+        await pendingFile(a, "one.txt");
+        await pendingFile(a, "two.txt");
+        await pendingFile(c, "three.txt");
+
+        const res = await request(app.server)
+            .get(`/projects/${projectId}/folders/${a}/contents-summary`)
+            .set("Cookie", cookies)
+            .set("x-organization-id", orgId);
+
+        expect(res.status).toBe(200);
+        expect(res.body).toEqual({ folderCount: 2, fileCount: 3 });
+    });
+
+    it("summary of another organization's folder is 404", async () => {
+        const other = await createTestUser(app, "folder-list-other");
+        const otherOrg = await createTestOrg(app, other.cookies, "Other Folder Org");
+        const otherOrgId = otherOrg.organization.id;
+        const otherProject = await request(app.server)
+            .post("/projects")
+            .set("Cookie", other.cookies)
+            .set("x-organization-id", otherOrgId)
+            .send({ name: "Other Project" });
+        const otherFolder = await request(app.server)
+            .post(`/projects/${otherProject.body.project.id}/folders`)
+            .set("Cookie", other.cookies)
+            .set("x-organization-id", otherOrgId)
+            .send({ name: "Secret" });
+
+        const res = await request(app.server)
+            .get(`/projects/${projectId}/folders/${otherFolder.body.folder.id}/contents-summary`)
+            .set("Cookie", cookies)
+            .set("x-organization-id", orgId);
+
+        expect(res.status).toBe(404);
     });
 });

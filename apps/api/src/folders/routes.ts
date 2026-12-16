@@ -2,7 +2,8 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { authenticateRequest } from "../auth/authenticate";
 import { authorizeRequest } from "../auth/authorize";
 import { createAuditLog } from "../audit/logger";
-import { createFolderSchema, updateFolderSchema } from "./schema";
+import { createFolderSchema, listFoldersQuerySchema, updateFolderSchema } from "./schema";
+import { collectFolderSubtree } from "./subtree";
 import { z } from "zod";
 
 async function verifyTenantAccess(request: FastifyRequest, userId: string) {
@@ -113,17 +114,20 @@ export async function folderRoutes(app: FastifyInstance) {
         }
 
         const { projectId } = request.params as { projectId: string };
-        const { parentId } = request.query as { parentId?: string };
 
         if (!uuidSchema.safeParse(projectId).success) {
             return reply.status(400).send({ error: "Invalid project ID" });
         }
 
-        if (parentId !== undefined && !uuidSchema.safeParse(parentId).success) {
+        const query = listFoldersQuerySchema.safeParse(request.query ?? {});
+
+        if (!query.success) {
             return reply.status(400).send({
-                error: "Invalid parent folder ID",
+                error: "Invalid folder filters",
             });
         }
+
+        const { parentId, all } = query.data;
 
         const project = await access.tenantPrisma.project.findUnique({
             where: { id: projectId },
@@ -149,6 +153,16 @@ export async function folderRoutes(app: FastifyInstance) {
             }
         }
 
+        if (all === "true") {
+            const folders = await access.tenantPrisma.folder.findMany({
+                where: { projectId, organizationId: access.orgId },
+                select: { id: true, name: true, parentId: true },
+                orderBy: { name: "asc" },
+            });
+
+            return reply.status(200).send({ folders });
+        }
+
         const folders = await access.tenantPrisma.folder.findMany({
             where: {
                 projectId,
@@ -159,6 +173,56 @@ export async function folderRoutes(app: FastifyInstance) {
         });
 
         return reply.status(200).send({ folders });
+    });
+
+    // CONTENTS SUMMARY (used to word the delete confirmation)
+    app.get("/projects/:projectId/folders/:folderId/contents-summary", async (request, reply) => {
+        const auth = await authenticateRequest(request);
+
+        if (!auth) {
+            return reply.status(401).send({ error: "Unauthorized" });
+        }
+
+        const access = await verifyTenantAccess(request, auth.user.id);
+
+        if (access.error || !access.tenantPrisma || !access.orgId) {
+            return reply.status(access.status || 400).send({
+                error: access.error,
+                code: access.code,
+            });
+        }
+
+        const { projectId, folderId } = request.params as {
+            projectId: string;
+            folderId: string;
+        };
+
+        if (!uuidSchema.safeParse(projectId).success || !uuidSchema.safeParse(folderId).success) {
+            return reply.status(400).send({ error: "Invalid folder ID" });
+        }
+
+        const folders = await access.tenantPrisma.folder.findMany({
+            where: { projectId, organizationId: access.orgId },
+            select: { id: true, parentId: true },
+        });
+
+        if (!folders.some((folder) => folder.id === folderId)) {
+            return reply.status(404).send({ error: "Folder not found" });
+        }
+
+        const subtree = collectFolderSubtree(folders, folderId);
+        const fileCount = await access.tenantPrisma.file.count({
+            where: {
+                projectId,
+                organizationId: access.orgId,
+                folderId: { in: subtree },
+            },
+        });
+
+        return reply.status(200).send({
+            folderCount: subtree.length - 1,
+            fileCount,
+        });
     });
 
     // READ ONE
