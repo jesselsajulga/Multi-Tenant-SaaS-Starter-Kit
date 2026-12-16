@@ -1,10 +1,8 @@
-import { Search } from "lucide-react";
 import { OrganizationSwitcher } from "./OrganizationSwitcher";
 import { UserMenu } from "./UserMenu";
 import { MobileNav } from "./MobileNav";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import type { SessionData, OrganizationContext } from "@/lib/auth";
-import { Input } from "@/components/ui/input";
 
 interface HeaderProps {
   session: SessionData;
@@ -24,19 +22,7 @@ export function Header({ session, organizations, currentOrganizationId }: Header
       </div>
 
       <div className="flex items-center gap-4 text-zinc-500">
-        <div className="hidden md:flex relative w-64 items-center">
-          <Search className="absolute left-3 w-4 h-4 text-zinc-400" />
-          <Input 
-            type="search" 
-            placeholder="Search..." 
-            aria-label="Search"
-            className="pl-9 bg-zinc-100 border-transparent focus-visible:bg-white" 
-          />
-        </div>
-        
-        <div className="hidden md:flex items-center">
-          <NotificationBell />
-        </div>
+        <NotificationBell />
         
         <UserMenu session={session} />
       </div>
