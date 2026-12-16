@@ -1,0 +1,186 @@
+# Roadmap: start to finish
+
+**Goal:** a secure, complete multi-tenant SaaS starter kit (API + web app) that a developer can
+clone, configure and deploy, with tenant isolation they can trust.
+
+**Scope:** a *starter kit*: auth, workspaces, teams, billing, projects and files, done properly.
+Product features (tasks, timelines, links) are optional extras, decided at the end.
+
+Last updated 2026-12-16. Reviewed 2026-12-16 against the code, 54 commits (2026-08-22 → 2026-12-09), 29 migrations,
+49 API routes and 17 web pages. Status: `[x]` done and verified, `[~]` partly done, `[ ]` not started.
+
+---
+
+## How to work through it
+
+**Definition of done** (an item is `[x]` only when all hold):
+
+1. Works end to end through the UI if it has one, not only the API.
+2. Tests fail when it breaks: API tests for logic and authorization; a browser test for user
+   flows (once Phase 9 exists).
+3. New tables: RLS, migration grants, and an entry in `tests/db-privileges.test.ts`.
+4. Migrations applied to dev and green in CI on a fresh database.
+5. `CLAUDE.md` / docs updated if a contract or invariant changed.
+6. Committed as a reviewable commit.
+
+**Rules of the road:** tests never run against the dev database unguarded (see CLAUDE.md);
+security fixes come before features that build on them; one phase at a time.
+
+**You are here:** Phase 7 backend done → **Phase 0 (secure the work)** → Phase 8 (workspace UI).
+
+---
+
+## Phase 0 — Secure the work (do first, small)
+
+Everything since commit `df96902` is uncommitted: the files feature, storage, worker, two security
+passes and the privilege migration. One accident loses it.
+
+- [x] Add to `.gitignore`: `*.dump` (the DB dump in `apps/api` holds user data and password hashes),
+      `graphify-out/`, `.serena/`, `Modelfile`, `.guardrails/`; `.claude/` rules stay in the repo
+- [x] Commit in logical slices: gitignore, project description UI, storage, security, privileges,
+      docs (`d1ebce8`..). Intermediate commits are not each build-checked; the final state is tested
+- [x] Pick one package manager for `apps/web`: npm (`pnpm-lock.yaml` is ignored as a stray)
+- [ ] Push and confirm CI is green (API tests, `db-privileges`, storage integration suites)
+- [ ] Decide on dev DB leftovers: test data from the incident and the 34 expired uploads
+
+## Phase 1 — Foundation and tooling
+
+- [x] Two-app layout: Fastify 5 API, Next.js 16 / React 19 web
+- [x] PostgreSQL 15 + Prisma 7 (`adapter-pg`), Docker Compose for local services
+- [x] CI: installs, migrates a fresh DB with `app_user`, builds both apps, runs API tests
+- [x] Seed script for test accounts
+- [ ] CI: lint and test the web app (the redirect test only runs via `node --test` locally)
+- [ ] CI: build the Dockerfiles (they exist but nothing builds or runs them)
+- [ ] Align Node versions (CI 22.x, local 24)
+
+## Phase 2 — Identity and sessions
+
+- [x] Register, login, logout, `/auth/me`; Argon2id hashing
+- [x] Opaque session tokens stored hashed; HttpOnly, SameSite=Lax cookie
+- [x] Google SSO with state + PKCE; verified-email requirement; email normalization
+- [x] Rate limiting on login, register and invitation token routes
+- [x] Open-redirect protection on login/signup return paths
+- [ ] Email verification at password sign-up (needs Phase 5 email)
+- [ ] Password reset and password change (none exist); revoke other sessions on change
+- [ ] SSO account linking for an existing password account (API throws, no UI flow)
+- [ ] Show SSO and auth errors on the login page (currently silent)
+- [ ] Expired session cleanup job; review 7-day lifetime
+- [ ] OIDC nonce validation
+
+## Phase 3 — Multi-tenancy core
+
+- [x] Organizations, memberships, OWNER/MEMBER roles, server-side authorization helpers
+- [x] PostgreSQL RLS on tenant tables; `getTenantPrisma` / `getUserPrisma`; raw `app_user` transactions
+- [x] Least-privilege `app_user` grants, column-restricted `User` / `Organization`, regression test
+- [x] Workspace create, switch, update, multi-phase deletion with Stripe cancel and cascade
+- [x] Cross-tenant tests (tenancy, security, inbox RLS suites)
+- [~] Atomic tenant writes: files and project deletion are atomic; invitation, folder and project
+      create/update still use the non-atomic `tenantPrisma.$transaction`
+- [ ] API connects as a non-superuser login role (today `RESET ROLE` escapes `app_user`)
+- [ ] Separate scoped role for privileged paths (auth, webhooks, deletion) and the worker
+
+## Phase 4 — Team, invitations, notifications
+
+- [x] Invite, verify, accept/decline, revoke; owner removes members; self-leave
+- [x] Acceptance requires proof of email ownership (token or verified Google sign-in)
+- [x] Direct member-add endpoint removed; invitations are the only way in
+- [x] Notification feed with pagination, unread counts, inline invitation actions
+- [~] Simulated invitation email (dev log only; never in production)
+
+## Phase 5 — Email delivery (new; blocks production invitations)
+
+- [ ] Email provider abstraction: local mail catcher in dev, real provider in prod
+- [ ] Invitation emails with token link; resend; expiry messaging
+- [ ] Verification and password-reset emails (unblocks Phase 2 items)
+- [ ] UI for `EMAIL_VERIFICATION_REQUIRED` and invitation errors
+
+## Phase 6 — Audit, flags, billing
+
+- [x] Append-only audit log (trigger-protected), owner audit page
+- [x] Per-organization feature flags with admin page
+- [x] Stripe checkout and portal; webhook signed, idempotent, order-safe at pinned API version
+- [x] Billing pages: overview, subscription, usage
+- [~] Usage metering: `recordUsage` / aggregation / Stripe meter code exists but nothing calls it
+      (wire it into a job, or remove it and the README claim)
+- [ ] Checkout success/cancel fallback points at `localhost:5173` (web runs on 3000)
+- [ ] Plan limits and entitlements (connect plans to feature flags / quotas)
+- [ ] Stripe test-mode end-to-end run (checkout → webhook → UI shows plan)
+
+## Phase 7 — Projects and file storage backend
+
+- [x] Projects CRUD with descriptions; folders with scope triggers
+- [x] Presigned uploads (signed size and type), completion check, forced-download URLs
+- [x] File deletion, upload expiry, cleanup queue, worker, reconciliation, bucket ownership marker
+- [x] Advisory-lock ordering, lease rules, sanitized storage errors, graceful shutdown
+- [x] Silo CORS restricted to the frontend origin
+- [ ] Run the worker in dev once on purpose (it has never processed the queued jobs)
+- [ ] Storage ownership recovery procedure after a DB restore
+
+## Phase 8 — Project workspace UI (next major phase)
+
+- [ ] Project workspace layout (today `[projectId]` shows only settings)
+- [ ] Project Contents: folder tree, breadcrumbs, create/rename/move/delete folders
+- [ ] Upload: signed headers, `File` as body, progress, retry, 0-byte and size limits, errors
+- [ ] File list, download, delete; loading, empty and error states
+- [ ] Permission-aware actions (OWNER vs MEMBER)
+- [ ] Exit test: a user manages a project's files entirely in the browser (Phase 9 harness)
+
+## Phase 9 — Browser testing (start together with Phase 8)
+
+- [ ] E2E harness (e.g. Playwright) against local API, web, Postgres test DB and Silo
+- [ ] Flows: sign up/in, create workspace, invite + accept, project + upload/download/delete
+- [ ] Tenant isolation in the browser: user A cannot see or reach B's workspace or files
+- [ ] Run in CI
+
+## Phase 10 — Workspace administration and account UI
+
+- [~] Team page, settings, notifications exist; review against the new invitation rules
+- [ ] Profile and account settings; password change; account deletion
+- [ ] Member and invitation management polish (resend, pending list, errors)
+- [ ] Remove dev leftovers: `/test-modal` page, ad-hoc `test-*.ts`, `clear.ts`, `verify-*` scripts
+      (keep only what is documented)
+
+## Phase 11 — Production gate (nothing ships to real users before this)
+
+- [ ] Phase 3 database roles done (no superuser connection)
+- [ ] Frontend security headers (CSP, frame-ancestors, referrer policy)
+- [ ] Trusted proxy config; shared rate-limit store for more than one API instance
+- [ ] Dependency audit; remove unused deps (`@fastify/multipart`)
+- [ ] Production config: secure cookies, `FRONTEND_URL`, Stripe live keys, S3 bucket + CORS per env
+- [ ] Deployment and rollback procedure; migrations in the deploy pipeline
+- [ ] Backups with a tested restore (including storage ownership marker handling)
+- [ ] Monitoring, alerts, structured logs (no secrets), worker health
+- [ ] Full regression: API, E2E, isolation, Stripe test mode, accessibility, responsive,
+      query performance review
+
+## Phase 12 — Documentation and release
+
+- [ ] README: accurate features (add files/storage, drop unwired usage claims), setup, env vars
+- [ ] Architecture and security model (tenant isolation, roles, RLS, grants, storage lifecycle)
+- [ ] Operations guide: worker, cleanup jobs, bucket ownership, migrations, backups
+- [ ] Deployment guide
+- [ ] Changelog and tagged release
+
+## Optional — product features (decide before building)
+
+They turn the kit into a product. Build only those the kit should demonstrate.
+
+- [ ] Project activity timeline (can reuse the audit log)
+- [ ] Tasks and task management
+- [ ] External links and project references
+- [ ] Member collaboration features
+
+---
+
+## Order at a glance
+
+```
+0 Secure the work
+1–7 Foundation … storage backend        (done; open items fold into later phases)
+8 Workspace UI  +  9 Browser tests      ← next
+5 Email delivery
+10 Admin and account UI
+11 Production gate
+12 Docs and release
+Optional features
+```
