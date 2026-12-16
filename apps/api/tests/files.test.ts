@@ -25,7 +25,9 @@ vi.mock("../src/storage/service", () => ({
     deleteStoredObject: vi.fn().mockResolvedValue(undefined),
 }));
 
+import { prisma } from "../src/db";
 import {
+    createUploadUrl,
     getStoredObjectMetadata,
     createDownloadUrl,
     deleteStoredObject,
@@ -344,6 +346,31 @@ describe("Files API", () => {
 
         expect(response.status).toBe(201);
         expect(response.body.file.folderId).toBe(folder.body.folder.id);
+    });
+
+    it("returns 404 when the folder is deleted while the URL is signed", async () => {
+        const folder = await request(app.server)
+            .post(`/projects/${projectId}/folders`)
+            .set("Cookie", ownerCookies)
+            .set("x-organization-id", orgId)
+            .send({ name: "Vanishing Folder" });
+        const folderId = folder.body.folder.id;
+
+        vi.mocked(createUploadUrl).mockImplementationOnce(async () => {
+            await prisma.folder.delete({ where: { id: folderId } });
+            return "http://localhost:9000/saas-files/test-upload";
+        });
+
+        const response = await createPendingFile({
+            ...fileData,
+            name: "late.txt",
+            originalName: "late.txt",
+            folderId,
+        });
+
+        expect(response.status).toBe(404);
+        expect(response.body.error).toBe("Folder not found in this project");
+        expect(await prisma.file.count({ where: { folderId } })).toBe(0);
     });
 
     it("should reject a folder belonging to another project", async () => {

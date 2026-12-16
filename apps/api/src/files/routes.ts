@@ -129,7 +129,20 @@ export async function fileRoutes(app: FastifyInstance) {
             });
 
             if (!projectStillExists) {
-                return null;
+                return "project-gone" as const;
+            }
+
+            // Re-checked under the lock: a folder deleted since the check above would
+            // otherwise fail the insert on its foreign key (a 500).
+            if (folderId) {
+                const folderStillExists = await tx.folder.findFirst({
+                    where: { id: folderId, projectId, organizationId: access.orgId! },
+                    select: { id: true },
+                });
+
+                if (!folderStillExists) {
+                    return "folder-gone" as const;
+                }
             }
 
             const createdFile = await tx.file.create({
@@ -166,9 +179,13 @@ export async function fileRoutes(app: FastifyInstance) {
             return createdFile;
         });
 
-        if (!file) {
+        if (file === "project-gone") {
             // The project was deleted while this upload was being set up.
             return reply.status(404).send({ error: "Project not found" });
+        }
+
+        if (file === "folder-gone") {
+            return reply.status(404).send({ error: "Folder not found in this project" });
         }
 
         return reply.status(201).send({
