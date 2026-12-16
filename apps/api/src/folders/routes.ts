@@ -4,6 +4,9 @@ import { authorizeRequest } from "../auth/authorize";
 import { createAuditLog } from "../audit/logger";
 import { createFolderSchema, listFoldersQuerySchema, updateFolderSchema } from "./schema";
 import { collectFolderSubtree } from "./subtree";
+import { prisma } from "../db";
+import { storageBucket } from "../storage/client";
+import { lockForProjectDeletion, uploadWindowClosesAt } from "../storage/lifecycle";
 import { z } from "zod";
 
 async function verifyTenantAccess(request: FastifyRequest, userId: string) {
@@ -402,29 +405,59 @@ export async function folderRoutes(app: FastifyInstance) {
             return reply.status(400).send({ error: "Invalid folder ID" });
         }
 
-        const project = await access.tenantPrisma.project.findUnique({
-            where: { id: projectId },
-        });
+        const orgId = access.orgId;
 
-        if (!project) {
-            return reply.status(404).send({ error: "Project not found" });
-        }
+        // One raw transaction: the subtree's files are deleted and their objects queued
+        // for cleanup atomically with the folders (File.folderId is SET NULL, so a plain
+        // folder delete would move them to the project root instead).
+        const result = await prisma.$transaction(async (tx) => {
+            await tx.$executeRaw`SET LOCAL ROLE app_user;`;
+            await tx.$executeRaw`
+                SELECT set_config('app.current_tenant_id', ${orgId}, TRUE)
+            `;
 
-        const folder = await access.tenantPrisma.folder.findFirst({
-            where: {
-                id: folderId,
-                projectId,
-                organizationId: access.orgId,
-            },
-        });
+            // Same lock as project deletion: an upload into this subtree either committed
+            // its File row (collected below) or runs after and finds the folder gone.
+            await lockForProjectDeletion(tx, orgId, projectId);
 
-        if (!folder) {
-            return reply.status(404).send({ error: "Folder not found" });
-        }
+            const folders = await tx.folder.findMany({
+                where: { projectId, organizationId: orgId },
+                select: { id: true, name: true, parentId: true },
+            });
+            const folder = folders.find((candidate) => candidate.id === folderId);
 
-        await access.tenantPrisma.$transaction(async (tx) => {
+            if (!folder) {
+                return null;
+            }
+
+            const subtree = collectFolderSubtree(folders, folderId);
+            const files = await tx.file.findMany({
+                where: { projectId, organizationId: orgId, folderId: { in: subtree } },
+                select: { id: true, storageKey: true, createdAt: true },
+            });
+
+            if (files.length > 0) {
+                await tx.storageCleanupJob.createMany({
+                    data: files.map((file) => ({
+                        storageKey: file.storageKey,
+                        bucket: storageBucket,
+                        organizationId: orgId,
+                        projectId,
+                        nextAttemptAt: uploadWindowClosesAt(file.createdAt),
+                    })),
+                    // A concurrent single-file delete may have queued a follow-up already.
+                    skipDuplicates: true,
+                });
+
+                await tx.file.deleteMany({
+                    where: { id: { in: files.map((file) => file.id) } },
+                });
+            }
+
+            const counts = { folderCount: subtree.length - 1, fileCount: files.length };
+
             await createAuditLog(tx, {
-                organizationId: access.orgId!,
+                organizationId: orgId,
                 actorId: auth.user.id,
                 actorSnapshot: { email: auth.user.email },
                 action: "FOLDER_DELETED",
@@ -434,15 +467,23 @@ export async function folderRoutes(app: FastifyInstance) {
                     name: folder.name,
                     projectId,
                     parentId: folder.parentId,
+                    ...counts,
                 },
             });
 
-            await tx.folder.delete({
-                where: { id: folderId },
-            });
+            // Subfolders cascade.
+            await tx.folder.delete({ where: { id: folderId } });
+
+            return counts;
         });
+
+        if (!result) {
+            return reply.status(404).send({ error: "Folder not found" });
+        }
+
         return reply.status(200).send({
             message: "Folder deleted",
+            ...result,
         });
     });
 }
