@@ -215,3 +215,84 @@ describe('Projects API', () => {
     expect(response.status).toBe(400);
   });
 });
+
+describe('Project owner-only actions', () => {
+  let app: FastifyInstance;
+  let ownerCookies: string[];
+  let memberCookies: string[];
+  let orgId: string;
+  let projectId: string;
+
+  beforeAll(async () => {
+    app = buildApp();
+    await app.ready();
+
+    const owner = await createTestUser(app, 'proj-role-owner');
+    ownerCookies = owner.cookies;
+    const org = await createTestOrg(app, ownerCookies, 'Project Role Org');
+    orgId = org.organization.id;
+
+    const member = await createTestUser(app, 'proj-role-member');
+    memberCookies = member.cookies;
+    await prisma.organizationMember.create({
+      data: { organizationId: orgId, userId: member.userId, role: 'MEMBER' },
+    });
+
+    const project = await request(app.server)
+      .post('/projects')
+      .set('Cookie', ownerCookies)
+      .set('x-organization-id', orgId)
+      .send({ name: 'Owner Project' });
+    projectId = project.body.project.id;
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('member cannot update a project', async () => {
+    const response = await request(app.server)
+      .put(`/projects/${projectId}`)
+      .set('Cookie', memberCookies)
+      .set('x-organization-id', orgId)
+      .send({ name: 'Renamed by member' });
+
+    expect(response.status).toBe(403);
+
+    const check = await request(app.server)
+      .get(`/projects/${projectId}`)
+      .set('Cookie', ownerCookies)
+      .set('x-organization-id', orgId);
+    expect(check.body.project.name).toBe('Owner Project');
+  });
+
+  it('member cannot delete a project', async () => {
+    const response = await request(app.server)
+      .delete(`/projects/${projectId}`)
+      .set('Cookie', memberCookies)
+      .set('x-organization-id', orgId);
+
+    expect(response.status).toBe(403);
+
+    const check = await request(app.server)
+      .get(`/projects/${projectId}`)
+      .set('Cookie', ownerCookies)
+      .set('x-organization-id', orgId);
+    expect(check.status).toBe(200);
+  });
+
+  it('member can still create and view projects', async () => {
+    const created = await request(app.server)
+      .post('/projects')
+      .set('Cookie', memberCookies)
+      .set('x-organization-id', orgId)
+      .send({ name: 'Member Project' });
+    expect(created.status).toBe(201);
+
+    const list = await request(app.server)
+      .get('/projects')
+      .set('Cookie', memberCookies)
+      .set('x-organization-id', orgId);
+    expect(list.status).toBe(200);
+  });
+});

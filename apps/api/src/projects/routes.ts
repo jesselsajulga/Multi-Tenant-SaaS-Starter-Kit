@@ -3,12 +3,12 @@ import { authenticateRequest } from "../auth/authenticate";
 import { createProjectSchema, updateProjectSchema } from "./schema";
 import { prisma, getTenantPrisma } from "../db";
 import { createAuditLog } from "../audit/logger";
-import { authorizeRequest } from "../auth/authorize";
+import { authorizeRequest, type Role } from "../auth/authorize";
 import { storageBucket } from "../storage/client";
 import { lockForProjectDeletion, uploadWindowClosesAt } from "../storage/lifecycle";
 
-async function verifyTenantAccess(request: FastifyRequest, userId: string) {
-  return authorizeRequest(request, userId);
+async function verifyTenantAccess(request: FastifyRequest, userId: string, requiredRole?: Role) {
+  return authorizeRequest(request, userId, requiredRole);
 }
 
 export async function projectRoutes(app: FastifyInstance) {
@@ -112,7 +112,7 @@ export async function projectRoutes(app: FastifyInstance) {
       return reply.status(401).send({ error: "Unauthorized" });
     }
 
-    const access = await verifyTenantAccess(request, auth.user.id);
+    const access = await verifyTenantAccess(request, auth.user.id, "OWNER");
     if (access.error || !access.tenantPrisma) {
       return reply.status(access.status || 400).send({ error: access.error, code: access.code });
     }
@@ -165,7 +165,7 @@ export async function projectRoutes(app: FastifyInstance) {
       return reply.status(401).send({ error: "Unauthorized" });
     }
 
-    const access = await verifyTenantAccess(request, auth.user.id);
+    const access = await verifyTenantAccess(request, auth.user.id, "OWNER");
     if (access.error || !access.tenantPrisma || !access.orgId) {
       return reply.status(access.status || 400).send({
         error: access.error,
