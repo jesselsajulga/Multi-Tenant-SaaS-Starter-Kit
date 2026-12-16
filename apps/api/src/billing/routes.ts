@@ -5,6 +5,7 @@ import { checkoutSchema } from "./schema";
 import { prisma } from "../db";
 import { stripe } from "../stripe/client";
 import { getOrganizationUsage } from "./usage-read";
+import { safeErrorSummary } from "../storage/safe-error";
 
 export async function billingRoutes(app: FastifyInstance) {
   app.post("/organizations/:organizationId/billing/checkout", async (request, reply) => {
@@ -75,7 +76,7 @@ export async function billingRoutes(app: FastifyInstance) {
              return reply.status(500).send({ error: "State error during checkout" });
           }
         } else {
-          app.log.error(`Failed to create Stripe customer: ${err.message}`);
+          app.log.error({ err: safeErrorSummary(err) }, "Failed to create Stripe customer");
           return reply.status(500).send({ error: "Internal Server Error" });
         }
       }
@@ -96,7 +97,7 @@ export async function billingRoutes(app: FastifyInstance) {
 
       return reply.status(200).send({ url: session.url });
     } catch (err: any) {
-      app.log.error(`Failed to create Stripe checkout session: ${err.message}`);
+      app.log.error({ err: safeErrorSummary(err) }, "Failed to create Stripe checkout session");
       return reply.status(500).send({ error: "Internal Server Error" });
     }
   });
@@ -135,7 +136,7 @@ export async function billingRoutes(app: FastifyInstance) {
 
       return reply.status(200).send({ url: session.url });
     } catch (err: any) {
-      app.log.error(`Failed to create Stripe billing portal session: ${err.message}`);
+      app.log.error({ err: safeErrorSummary(err) }, "Failed to create Stripe billing portal session");
       return reply.status(500).send({ error: "Internal Server Error" });
     }
   });
@@ -179,7 +180,7 @@ export async function billingRoutes(app: FastifyInstance) {
 
       return reply.status(200).send(usageReport);
     } catch (err: any) {
-      app.log.error(`Failed to retrieve usage report: ${err.message}`);
+      app.log.error({ err: safeErrorSummary(err) }, "Failed to retrieve usage report");
       return reply.status(500).send({ error: "Internal Server Error" });
     }
   });
@@ -210,7 +211,7 @@ export async function billingRoutes(app: FastifyInstance) {
 
       return reply.status(200).send({ subscription });
     } catch (err: any) {
-      app.log.error(`Failed to retrieve subscription: ${err.message}`);
+      app.log.error({ err: safeErrorSummary(err) }, "Failed to retrieve subscription");
       return reply.status(500).send({ error: "Internal Server Error" });
     }
   });

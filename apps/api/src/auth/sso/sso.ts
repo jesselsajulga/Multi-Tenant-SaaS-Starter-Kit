@@ -19,9 +19,18 @@ export async function resolveIdentityToUser(profile: IdentityProfile, providerNa
     return existingIdentity.user;
   }
 
+  // An Identity is the app's proof that the user owns this email (invitations rely
+  // on it), so only an email the provider has verified may create one.
+  if (!profile.emailVerified) {
+    throw new Error("EMAIL_NOT_VERIFIED");
+  }
+
+  // Same form as password sign-up (auth/schema.ts), so one address is one account.
+  const email = profile.email.trim().toLowerCase();
+
   // 2. Check if the email is already in use by a local user or another identity
   const existingUser = await prisma.user.findUnique({
-    where: { email: profile.email }
+    where: { email }
   });
 
   if (existingUser) {
@@ -34,7 +43,7 @@ export async function resolveIdentityToUser(profile: IdentityProfile, providerNa
   // 3. New User, New Identity
   const newUser = await prisma.user.create({
     data: {
-      email: profile.email,
+      email,
       passwordHash: null, // SSO-only user, no local password
       identities: {
         create: {

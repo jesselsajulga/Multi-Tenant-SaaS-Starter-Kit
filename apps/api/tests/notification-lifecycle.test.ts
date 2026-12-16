@@ -3,7 +3,7 @@ import request from 'supertest';
 import { buildApp } from '../src/app';
 import { FastifyInstance } from 'fastify';
 import { prisma } from '../src/db';
-import { createTestUser, createTestOrg } from './test-utils';
+import { createTestUser, createTestOrg, markEmailVerified } from './test-utils';
 
 describe('Complete Access Notification Lifecycle (Workspace & Member Access Changes)', () => {
   let app: FastifyInstance;
@@ -21,6 +21,8 @@ describe('Complete Access Notification Lifecycle (Workspace & Member Access Chan
     userA = await createTestUser(app, 'owner-a');
     userB = await createTestUser(app, 'member-b');
     userC = await createTestUser(app, 'invitee-c');
+    await markEmailVerified(userB.userId);
+    await markEmailVerified(userC.userId);
 
     orgName = `Lifecycle-Org-${Date.now()}`;
     const orgRes = await createTestOrg(app, userA.cookies, orgName);

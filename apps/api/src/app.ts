@@ -17,11 +17,32 @@ import { fileRoutes } from "./files/routes";
 import { safeErrorSummary, safeStackFrames } from "./storage/safe-error";
 
 import rawBody from "fastify-raw-body";
+import rateLimit from "@fastify/rate-limit";
+import type { FastifyRequest } from "fastify";
 
-export function buildApp() {
+// Request log entry without the query string: invitation tokens and SSO callback
+// code/state travel in it.
+export function serializeRequestForLog(request: FastifyRequest) {
+  return {
+    method: request.method,
+    url: request.url.split("?")[0],
+    host: request.host,
+    remoteAddress: request.ip,
+    remotePort: request.socket?.remotePort,
+  };
+}
+
+// Rate limiting is on by default; the test suite (NODE_ENV=test) registers and logs in
+// many users from one address, so it is off there unless a test turns it on.
+export function buildApp({ rateLimiting = process.env.NODE_ENV !== "test" } = {}) {
   const app = Fastify({
-    logger: true,
+    logger: { serializers: { req: serializeRequestForLog } },
   });
+
+  if (rateLimiting) {
+    // global: false, so only routes with a config.rateLimit are limited (see rate-limits.ts).
+    app.register(rateLimit, { global: false });
+  }
 
   app.register(cors, {
     origin: process.env.FRONTEND_URL || "http://localhost:3000",

@@ -1,5 +1,17 @@
 import request from 'supertest';
 import { FastifyInstance } from 'fastify';
+import { randomUUID } from 'node:crypto';
+
+// What a Google sign-in with a verified email leaves behind: the app's proof that the
+// user owns their address, which in-app invitation access requires.
+export async function markEmailVerified(userId: string) {
+  // Imported here, never at the top: src/db binds DATABASE_URL when first loaded, and the
+  // storage integration suites import this file before switching to the isolated database.
+  const { prisma } = await import('../src/db');
+  await prisma.identity.create({
+    data: { userId, provider: 'google', issuer: 'https://accounts.google.com', subject: `test-${randomUUID()}` },
+  });
+}
 
 export async function createTestUser(app: FastifyInstance, prefix: string = 'test') {
   const email = `${prefix}-${Date.now()}-${Math.random().toString(36).substring(7)}@example.com`;

@@ -4,7 +4,6 @@ import { authenticateRequest } from "../auth/authenticate";
 import { authorizeOrganizationAccess } from "../auth/authorize";
 import { createAuditLog } from "../audit/logger";
 import { createNotification } from "../notifications/service";
-import { addMemberSchema } from "./schema";
 
 export async function memberRoutes(app: FastifyInstance) {
   // GET /organizations/:organizationId/members
@@ -32,60 +31,6 @@ export async function memberRoutes(app: FastifyInstance) {
     });
 
     return reply.status(200).send({ members });
-  });
-
-  // POST /organizations/:organizationId/members
-  app.post("/organizations/:organizationId/members", async (request, reply) => {
-    const auth = await authenticateRequest(request);
-    if (!auth) {
-      return reply.status(401).send({ error: "Unauthorized" });
-    }
-
-    const { organizationId } = request.params as { organizationId: string };
-    // Require OWNER role
-    const access = await authorizeOrganizationAccess(organizationId, auth.user.id, "OWNER");
-    
-    if (access.error) {
-      return reply.status(access.status).send({ error: access.error });
-    }
-
-    const result = addMemberSchema.safeParse(request.body);
-    if (!result.success) {
-      return reply.status(400).send({ error: "Invalid request data" });
-    }
-
-    // Find the target user by email
-    const targetUser = await prisma.user.findUnique({
-      where: { email: result.data.email }
-    });
-
-    if (!targetUser) {
-      return reply.status(404).send({ error: "User not found" });
-    }
-
-    // Check for duplicate membership
-    const existingMembership = await prisma.organizationMember.findUnique({
-      where: {
-        organizationId_userId: {
-          organizationId,
-          userId: targetUser.id
-        }
-      }
-    });
-
-    if (existingMembership) {
-      return reply.status(409).send({ error: "User is already a member" });
-    }
-
-    const member = await prisma.organizationMember.create({
-      data: {
-        organizationId,
-        userId: targetUser.id,
-        role: "MEMBER" // Hardcoded, as designed
-      }
-    });
-
-    return reply.status(201).send({ member });
   });
 
   // DELETE /organizations/:organizationId/members/:userId

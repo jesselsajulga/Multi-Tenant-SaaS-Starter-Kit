@@ -6,9 +6,10 @@ import { createSession, invalidateSessionToken } from "./session";
 import { setSessionCookie, clearSessionCookie, SESSION_COOKIE_NAME } from "./cookie";
 import { authenticateRequest } from "./authenticate";
 import { prisma } from "../db";
+import { loginRateLimit, registerRateLimit } from "../rate-limits";
 
 export async function authRoutes(app: FastifyInstance) {
-  app.post("/auth/register", async (request, reply) => {
+  app.post("/auth/register", { config: { rateLimit: registerRateLimit } }, async (request, reply) => {
     const result = registerSchema.safeParse(request.body);
 
     if (!result.success) {
@@ -51,7 +52,7 @@ export async function authRoutes(app: FastifyInstance) {
     });
   });
 
-  app.post("/auth/login", async (request, reply) => {
+  app.post("/auth/login", { config: { rateLimit: loginRateLimit } }, async (request, reply) => {
     const result = loginSchema.safeParse(request.body);
 
     if (!result.success) {

@@ -3,7 +3,7 @@ import request from 'supertest';
 import { buildApp } from '../src/app';
 import { FastifyInstance } from 'fastify';
 import { prisma, getUserPrisma } from '../src/db';
-import { createTestUser, createTestOrg } from './test-utils';
+import { createTestUser, createTestOrg, markEmailVerified } from './test-utils';
 import { Pool } from 'pg';
 
 describe('Invitation Inbox & Persistent Notification Projection Suite (25-Point Security & RLS Matrix)', () => {
@@ -35,6 +35,9 @@ describe('Invitation Inbox & Persistent Notification Projection Suite (25-Point 
 
     user2 = await createTestUser(app, 'invitee-user2');
     user3 = await createTestUser(app, 'unrelated-user3');
+    // Verified recipients, so these tests cover the in-app flow (see invitation-email-proof.test.ts).
+    await markEmailVerified(user2.userId);
+    await markEmailVerified(user3.userId);
 
     userB = await createTestUser(app, 'owner-userb');
     const orgB = await createTestOrg(app, userB.cookies, 'Organization B');
@@ -299,6 +302,7 @@ describe('Invitation Inbox & Persistent Notification Projection Suite (25-Point 
   it('16. User 2 cannot accept an expired invitation (returns 409 Conflict)', async () => {
     const crypto = require('crypto');
     const expiredUser = await createTestUser(app, 'expired-user');
+    await markEmailVerified(expiredUser.userId);
     const expiredInvite = await prisma.organizationInvitation.create({
       data: {
         organizationId: orgBId,
@@ -322,6 +326,7 @@ describe('Invitation Inbox & Persistent Notification Projection Suite (25-Point 
   it('17. User 2 cannot accept a canceled invitation (returns 409 Conflict)', async () => {
     const crypto = require('crypto');
     const canceledUser = await createTestUser(app, 'canceled-user');
+    await markEmailVerified(canceledUser.userId);
     const canceledInvite = await prisma.organizationInvitation.create({
       data: {
         organizationId: orgBId,
@@ -428,6 +433,7 @@ describe('Invitation Inbox & Persistent Notification Projection Suite (25-Point 
     const crypto = require('crypto');
     const freshEmail = `fresh-lifecycle-${Date.now()}@example.com`;
     const freshUser = await createTestUser(app, 'lifecycle-user');
+    await markEmailVerified(freshUser.userId);
 
     const invRes = await request(app.server)
       .post(`/organizations/${orgAId}/invitations`)
@@ -463,6 +469,7 @@ describe('Invitation Inbox & Persistent Notification Projection Suite (25-Point 
   // 24. Cross-organization invitation isolation: same recipient sees both legitimate invitations, orgs cannot cross-read
   it('24. Cross-organization invitation isolation: recipient sees invitations from Org A and Org B, but orgs cannot cross-read', async () => {
     const multiUser = await createTestUser(app, 'multi-org-invitee');
+    await markEmailVerified(multiUser.userId);
 
     // Org A invites multiUser
     const invA = await request(app.server)

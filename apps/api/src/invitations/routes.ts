@@ -6,6 +6,21 @@ import { createInvitationSchema, processInvitationSchema, verifyInvitationQueryS
 import crypto from "crypto";
 import { createAuditLog } from "../audit/logger";
 import { createNotification } from "../notifications/service";
+import { tokenRouteRateLimit } from "../rate-limits";
+
+// Sign-up never confirms an email address, so matching emails is not proof of
+// ownership. In-app invitation access (inbox, notifications, accept/decline by id)
+// needs a verified email: a Google sign-in, since SSO only creates an Identity for a
+// verified email (resolveIdentityToUser). Everyone else uses the emailed token link,
+// which proves ownership by itself.
+async function hasVerifiedEmail(userId: string): Promise<boolean> {
+  return (await prisma.identity.count({ where: { userId } })) > 0;
+}
+
+const EMAIL_VERIFICATION_REQUIRED = {
+  error: "Open the invitation link sent to your email to respond to this invitation.",
+  code: "EMAIL_VERIFICATION_REQUIRED",
+};
 
 export async function invitationRoutes(app: FastifyInstance) {
   // POST /organizations/:organizationId/invitations
@@ -52,6 +67,9 @@ export async function invitationRoutes(app: FastifyInstance) {
       }
     }
 
+    // Only a recipient with a verified email learns about the invitation in-app.
+    const notifyRecipient = existingUser ? await hasVerifiedEmail(existingUser.id) : false;
+
     // Generate cryptographic token
     const rawToken = crypto.randomBytes(32).toString("hex");
     const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
@@ -87,7 +105,7 @@ export async function invitationRoutes(app: FastifyInstance) {
 
         // If the invited user already exists, create in-app notification for the recipient
         // Uses root prisma because Notification is user-scoped (app.current_user_id), not tenant-scoped
-        if (existingUser) {
+        if (existingUser && notifyRecipient) {
           await createNotification(prisma, {
             userId: existingUser.id,
             type: "MEMBER_INVITATION",
@@ -100,12 +118,15 @@ export async function invitationRoutes(app: FastifyInstance) {
         return inv;
       });
 
-      // Simulate email
-      app.log.info({
-        msg: "Simulated Email: Organization Invitation",
-        to: email,
-        inviteUrl: `http://localhost:3000/invitations/accept?token=${rawToken}`
-      });
+      // Simulated email for local development only: the link carries the raw token,
+      // which grants acceptance, so it must never reach production logs.
+      if (process.env.NODE_ENV !== "production") {
+        app.log.info({
+          msg: "Simulated Email: Organization Invitation",
+          to: email,
+          inviteUrl: `http://localhost:3000/invitations/accept?token=${rawToken}`
+        });
+      }
 
       return reply.status(201).send({
         message: "Invitation sent successfully",
@@ -247,6 +268,10 @@ export async function invitationRoutes(app: FastifyInstance) {
       return reply.status(401).send({ error: "Unauthorized" });
     }
 
+    if (!(await hasVerifiedEmail(auth.user.id))) {
+      return reply.status(200).send({ invitations: [], emailVerificationRequired: true });
+    }
+
     const userPrisma = getUserPrisma(auth.user.id, auth.user.email);
 
     const invitations = await userPrisma.organizationInvitation.findMany({
@@ -284,6 +309,10 @@ export async function invitationRoutes(app: FastifyInstance) {
     const auth = await authenticateRequest(request);
     if (!auth) {
       return reply.status(401).send({ error: "Unauthorized" });
+    }
+
+    if (!(await hasVerifiedEmail(auth.user.id))) {
+      return reply.status(403).send(EMAIL_VERIFICATION_REQUIRED);
     }
 
     const { id } = request.params as { id: string };
@@ -381,6 +410,10 @@ export async function invitationRoutes(app: FastifyInstance) {
       return reply.status(401).send({ error: "Unauthorized" });
     }
 
+    if (!(await hasVerifiedEmail(auth.user.id))) {
+      return reply.status(403).send(EMAIL_VERIFICATION_REQUIRED);
+    }
+
     const { id } = request.params as { id: string };
 
     const invitation = await prisma.organizationInvitation.findUnique({
@@ -441,7 +474,7 @@ export async function invitationRoutes(app: FastifyInstance) {
   });
 
   // POST /invitations/accept (Legacy / email-token based endpoint)
-  app.post("/invitations/accept", async (request, reply) => {
+  app.post("/invitations/accept", { config: { rateLimit: tokenRouteRateLimit } }, async (request, reply) => {
     const auth = await authenticateRequest(request);
     if (!auth) {
       return reply.status(401).send({ error: "Unauthorized" });
@@ -550,7 +583,7 @@ export async function invitationRoutes(app: FastifyInstance) {
   });
 
   // POST /invitations/reject (Legacy / email-token based endpoint)
-  app.post("/invitations/reject", async (request, reply) => {
+  app.post("/invitations/reject", { config: { rateLimit: tokenRouteRateLimit } }, async (request, reply) => {
     const auth = await authenticateRequest(request);
     if (!auth) {
       return reply.status(401).send({ error: "Unauthorized" });
@@ -613,7 +646,7 @@ export async function invitationRoutes(app: FastifyInstance) {
   });
 
   // GET /invitations/verify (Public endpoint to verify invitation status before acceptance)
-  app.get("/invitations/verify", async (request, reply) => {
+  app.get("/invitations/verify", { config: { rateLimit: tokenRouteRateLimit } }, async (request, reply) => {
     const parseResult = verifyInvitationQuerySchema.safeParse(request.query);
     if (!parseResult.success) {
       return reply.status(400).send({

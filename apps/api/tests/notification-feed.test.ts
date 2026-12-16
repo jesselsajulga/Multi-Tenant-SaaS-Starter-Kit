@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { buildApp } from '../src/app';
 import { FastifyInstance } from 'fastify';
-import { createTestUser, createTestOrg } from './test-utils';
+import { createTestUser, createTestOrg, markEmailVerified } from './test-utils';
 
 describe('Unified Notification Feed API & Navigation Contract Suite', () => {
   let app: FastifyInstance;
@@ -18,6 +18,7 @@ describe('Unified Notification Feed API & Navigation Contract Suite', () => {
 
     user1 = await createTestUser(app, 'history-owner');
     user2 = await createTestUser(app, 'history-user');
+    await markEmailVerified(user2.userId);
 
     const orgRes = await createTestOrg(app, user1.cookies, `Org-${Date.now()}`);
     orgId = orgRes.organization.id;

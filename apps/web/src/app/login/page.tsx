@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { LoginForm } from "@/components/auth/LoginForm";
 import { getServerSession } from "@/lib/auth";
+import { safeReturnTo } from "@/lib/safe-redirect";
 
 export default async function LoginPage({
   searchParams,
@@ -13,8 +14,7 @@ export default async function LoginPage({
 
   const session = await getServerSession();
   if (session) {
-    const target = returnTo && returnTo.startsWith("/") ? returnTo : "/organizations";
-    redirect(target);
+    redirect(safeReturnTo(returnTo));
   }
 
   const NEXT_PUBLIC_API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";

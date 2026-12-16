@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { safeReturnTo } from "@/lib/safe-redirect";
 
 export function LoginForm() {
   const [email, setEmail] = useState("");
@@ -46,8 +47,7 @@ export function LoginForm() {
       setLoading(false);
 
       setTimeout(() => {
-        const target = returnTo && returnTo.startsWith("/") ? returnTo : "/organizations";
-        router.push(target);
+        router.push(safeReturnTo(returnTo));
         router.refresh();
       }, 1500);
     } catch (err: any) {

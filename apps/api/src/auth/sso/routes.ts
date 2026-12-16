@@ -4,6 +4,7 @@ import { getSsoProvider } from "./providers";
 import { resolveIdentityToUser } from "./sso";
 import { createSession } from "../session";
 import { setSessionCookie } from "../cookie";
+import { safeErrorSummary } from "../../storage/safe-error";
 
 export const ssoRoutes: FastifyPluginAsync = async (app) => {
   app.get<{
@@ -88,11 +89,15 @@ export const ssoRoutes: FastifyPluginAsync = async (app) => {
       const frontendUrl = process.env.FRONTEND_URL || "http://localhost:3000";
       return reply.redirect(`${frontendUrl}/organizations`);
     } catch (err: any) {
-      app.log.error(err);
+      const frontendUrl = process.env.FRONTEND_URL || "http://localhost:3000";
       if (err.message === "ACCOUNT_EXISTS_REQUIRES_LINKING") {
-        const frontendUrl = process.env.FRONTEND_URL || "http://localhost:3000";
         return reply.redirect(`${frontendUrl}/login?error=account_exists_requires_linking`);
       }
+      if (err.message === "EMAIL_NOT_VERIFIED") {
+        return reply.redirect(`${frontendUrl}/login?error=email_not_verified`);
+      }
+      // Provider errors can carry codes and tokens: log only the sanitized summary.
+      app.log.error({ err: safeErrorSummary(err) }, "SSO exchange failed");
       return reply.status(500).send({ error: "SSO Exchange Failed" });
     }
   });
