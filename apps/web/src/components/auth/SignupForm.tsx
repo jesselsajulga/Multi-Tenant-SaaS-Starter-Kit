@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
 export function SignupForm() {
   const [email, setEmail] = useState("");
@@ -46,8 +48,8 @@ export function SignupForm() {
         const loginUrl = returnTo ? `/login?returnTo=${encodeURIComponent(returnTo)}` : "/login";
         router.push(loginUrl);
       }, 1500);
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Registration failed");
       setLoading(false);
     }
   };
@@ -60,45 +62,47 @@ export function SignupForm() {
         </Alert>
       )}
       <div>
-        <label className="block text-sm font-medium text-zinc-700">Email</label>
-        <input
+        <label htmlFor="signup-email" className="block text-sm font-medium text-zinc-700">Email</label>
+        <Input
+          id="signup-email"
           type="email"
+          autoComplete="email"
           required
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          className="mt-1 block w-full rounded-md border border-zinc-300 px-3 py-2 text-sm placeholder-zinc-400 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          className="mt-1"
           placeholder="you@example.com"
         />
       </div>
       <div>
-        <label className="block text-sm font-medium text-zinc-700">Password</label>
-        <input
+        <label htmlFor="signup-password" className="block text-sm font-medium text-zinc-700">Password</label>
+        <Input
+          id="signup-password"
           type="password"
+          autoComplete="new-password"
           required
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          className="mt-1 block w-full rounded-md border border-zinc-300 px-3 py-2 text-sm placeholder-zinc-400 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          className="mt-1"
           placeholder="••••••••"
         />
       </div>
-      <button
+      <Button
         type="submit"
+        variant={success ? "success" : "default"}
         disabled={loading || success}
-        className={`w-full flex justify-center items-center rounded-md px-4 py-2 text-sm font-medium text-white focus:outline-none focus:ring-2 focus:ring-offset-2 transition-colors ${success
-          ? "bg-green-600 hover:bg-green-700 focus:ring-green-600"
-          : "bg-zinc-900 hover:bg-zinc-800 focus:ring-zinc-900 disabled:opacity-70"
-          }`}
+        className="w-full"
       >
         {success ? (
           "Account created successfully!"
         ) : loading ? (
           <>
-            <Loader2 className="w-4 h-4 mr-2 animate-spin" /> Creating account...
+            <Loader2 className="w-4 h-4 mr-2 animate-spin motion-reduce:animate-none" aria-hidden="true" /> Creating account...
           </>
         ) : (
           "Sign up"
         )}
-      </button>
+      </Button>
     </form>
   );
 }
