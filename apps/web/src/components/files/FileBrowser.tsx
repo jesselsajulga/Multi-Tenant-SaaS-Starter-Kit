@@ -1,12 +1,16 @@
 "use client";
 
+import { useRef } from "react";
 import Link from "next/link";
-import { ChevronRight, File as FileIcon, Folder, FolderOpen } from "lucide-react";
+import { ChevronRight, File as FileIcon, Folder, FolderOpen, Upload } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useToast } from "@/components/ui/toast";
 import { formatBytes, relativeTime, sortEntries } from "@/lib/files";
 import { downloadFile, FileRowActions } from "./FileRowActions";
 import { FolderRowActions, NewFolderButton } from "./FolderActions";
+import { UploadPanel } from "./UploadPanel";
+import { useUploads } from "./use-uploads";
 import { projectPath, type Crumb, type FileItem, type FolderItem } from "./types";
 
 export interface FileBrowserProps {
@@ -30,6 +34,8 @@ function Timestamp({ value }: { value: string }) {
 
 export function FileBrowser({ organizationId, projectId, folderId, trail, folders, files }: FileBrowserProps) {
   const { toast } = useToast();
+  const uploads = useUploads({ organizationId, projectId, folderId });
+  const fileInput = useRef<HTMLInputElement>(null);
   const sortedFolders = sortEntries(folders);
   const sortedFiles = sortEntries(files);
   const isEmpty = sortedFolders.length === 0 && sortedFiles.length === 0;
@@ -74,11 +80,38 @@ export function FileBrowser({ organizationId, projectId, folderId, trail, folder
         </nav>
         <div className="flex shrink-0 items-center gap-2">
           <NewFolderButton organizationId={organizationId} projectId={projectId} parentId={folderId} />
+          <Button onClick={() => fileInput.current?.click()}>
+            <Upload className="mr-2 h-4 w-4" aria-hidden="true" /> Upload
+          </Button>
+          <input
+            ref={fileInput}
+            type="file"
+            multiple
+            className="sr-only"
+            tabIndex={-1}
+            aria-hidden="true"
+            onChange={(event) => {
+              if (event.target.files) uploads.add(event.target.files);
+              event.target.value = ""; // allow picking the same file again
+            }}
+          />
         </div>
       </div>
 
+      <UploadPanel
+        items={uploads.items}
+        onCancel={uploads.cancel}
+        onRetry={uploads.retry}
+        onRemove={uploads.remove}
+        onClearDone={uploads.clearDone}
+      />
+
       {isEmpty ? (
-        <EmptyState icon={FolderOpen} title="This folder is empty" />
+        <EmptyState
+          icon={FolderOpen}
+          title="This folder is empty"
+          description="Upload files or create a folder to get started."
+        />
       ) : (
         <div className="overflow-x-auto rounded-lg border border-border bg-card">
           <table className="w-full text-sm">
