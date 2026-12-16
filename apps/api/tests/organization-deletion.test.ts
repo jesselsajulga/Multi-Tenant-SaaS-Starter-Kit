@@ -4,6 +4,7 @@ import { buildApp } from '../src/app';
 import { FastifyInstance } from 'fastify';
 import { prisma } from '../src/db';
 import { createTestUser, createTestOrg } from './test-utils';
+import { storageBucket } from '../src/storage/client';
 
 describe('Workspace Deletion & Owner-Only Access Control Matrix', () => {
   let app: FastifyInstance;
@@ -15,6 +16,8 @@ describe('Workspace Deletion & Owner-Only Access Control Matrix', () => {
   let orgAId: string;
   let orgBId: string;
   let orgA2Id: string;
+  let orgAProjectId: string;
+  let orgAStorageKey: string;
 
   beforeAll(async () => {
     app = buildApp();
@@ -46,11 +49,28 @@ describe('Workspace Deletion & Owner-Only Access Control Matrix', () => {
 
     // Create child records in Org A to verify complete cascade
     // 1. Project
-    await prisma.project.create({
+    const orgAProject = await prisma.project.create({
       data: {
         name: 'Project in Org A',
         organizationId: orgAId
       }
+    });
+
+    orgAProjectId = orgAProject.id;
+    orgAStorageKey = `${orgAId}/${orgAProjectId}/org-a-test-file`;
+
+    await prisma.file.create({
+      data: {
+        name: 'org-a-test-file.txt',
+        originalName: 'org-a-test-file.txt',
+        mimeType: 'text/plain',
+        size: 1024n,
+        storageKey: orgAStorageKey,
+        organizationId: orgAId,
+        projectId: orgAProject.id,
+        uploadedById: ownerA.userId,
+        status: 'READY',
+      },
     });
 
     // 2. Invitation
@@ -201,6 +221,28 @@ describe('Workspace Deletion & Owner-Only Access Control Matrix', () => {
     // Verify Org A is gone
     const orgA = await prisma.organization.findUnique({ where: { id: orgAId } });
     expect(orgA).toBeNull();
+
+    // Verify file metadata was removed by the organization cascade.
+    const deletedFile = await prisma.file.findUnique({
+      where: {
+        storageKey: orgAStorageKey,
+      },
+    });
+
+    expect(deletedFile).toBeNull();
+
+    // Verify storage cleanup job survived the organization cascade.
+    const cleanupJob = await prisma.storageCleanupJob.findUnique({
+      where: {
+        storageKey: orgAStorageKey,
+      },
+    });
+
+    expect(cleanupJob).not.toBeNull();
+    expect(cleanupJob?.bucket).toBe(storageBucket);
+    expect(cleanupJob?.organizationId).toBe(orgAId);
+    expect(cleanupJob?.projectId).toBe(orgAProjectId);
+    expect(cleanupJob?.status).toBe('PENDING');
 
     // Verify child records cascaded
     const projects = await prisma.project.findMany({ where: { organizationId: orgAId } });

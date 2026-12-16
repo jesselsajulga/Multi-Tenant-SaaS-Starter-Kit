@@ -25,15 +25,16 @@ model User {
   auditLogs       AuditLog[]
   identities      Identity[]
   notifications   Notification[]
+  uploadedFiles   File[]
 }
 
 model Identity {
-  id        String   @id @default(uuid())
-  userId    String
+  id     String @id @default(uuid())
+  userId String
 
-  provider  String   // e.g. "google", "microsoft"
-  issuer    String   // Stable OIDC issuer URL
-  subject   String   // Stable OIDC subject (sub)
+  provider String // e.g. "google", "microsoft"
+  issuer   String // Stable OIDC issuer URL
+  subject  String // Stable OIDC subject (sub)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -45,17 +46,17 @@ model Identity {
 }
 
 model OrganizationSsoConnection {
-  id             String   @id @default(uuid())
+  id             String @id @default(uuid())
   organizationId String
 
-  provider       String
-  issuer         String
-  clientId       String
+  provider String
+  issuer   String
+  clientId String
 
-  enabled        Boolean  @default(false)
+  enabled Boolean @default(false)
 
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
@@ -81,14 +82,14 @@ model Organization {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  members      OrganizationMember[]
-  projects     Project[]
-  subscription Subscription?
-  invitations  OrganizationInvitation[]
-  auditLogs    AuditLog[]
-  featureFlags FeatureFlag[]
-  usageEvents  UsageEvent[]
-  usageSyncLogs UsageSyncLog[]
+  members        OrganizationMember[]
+  projects       Project[]
+  subscription   Subscription?
+  invitations    OrganizationInvitation[]
+  auditLogs      AuditLog[]
+  featureFlags   FeatureFlag[]
+  usageEvents    UsageEvent[]
+  usageSyncLogs  UsageSyncLog[]
   ssoConnections OrganizationSsoConnection[]
 }
 
@@ -115,8 +116,88 @@ model Project {
   updatedAt      DateTime @updatedAt
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  folders      Folder[]
+  files        File[]
 
+  @@unique([id, organizationId])
   @@index([organizationId])
+}
+
+model Folder {
+  id             String   @id @default(uuid())
+  name           String
+  organizationId String
+  projectId      String
+  parentId       String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  project  Project  @relation(fields: [projectId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  parent   Folder?  @relation("FolderHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
+  children Folder[] @relation("FolderHierarchy")
+  files    File[]
+
+  @@index([organizationId, projectId, parentId])
+}
+
+enum FileStatus {
+  PENDING
+  READY
+}
+
+enum StorageCleanupStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+model File {
+  id             String   @id @default(uuid())
+  name           String
+  originalName   String
+  mimeType       String
+  size           BigInt
+  storageKey     String   @unique
+
+  organizationId String
+  projectId      String
+  folderId       String?
+  uploadedById   String?
+  status         FileStatus @default(PENDING)
+
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  project    Project @relation(fields: [projectId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  folder     Folder? @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  uploadedBy User?   @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, projectId])
+  @@index([organizationId, projectId, folderId])
+  @@index([uploadedById])
+}
+
+model StorageCleanupJob {
+  id             String               @id @default(uuid())
+  storageKey     String               @unique
+  bucket         String
+  organizationId String
+  projectId      String
+
+  status         StorageCleanupStatus @default(PENDING)
+  attempts       Int                  @default(0)
+  lastError      String?
+  nextAttemptAt  DateTime             @default(now())
+  lockedAt       DateTime?
+  lockToken      String?              @unique
+  completedAt    DateTime?
+
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  @@index([status, nextAttemptAt])
+  @@index([organizationId, projectId])
 }
 
 model Subscription {
@@ -150,12 +231,12 @@ model OrganizationInvitation {
   status         String   @default("PENDING")
   expiresAt      DateTime
 
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  inviter        User         @relation(fields: [inviterId], references: [id], onDelete: Restrict)
-  notifications  Notification[]
+  organization  Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  inviter       User           @relation(fields: [inviterId], references: [id], onDelete: Restrict)
+  notifications Notification[]
 
   @@index([organizationId])
   @@index([expiresAt])
@@ -163,43 +244,43 @@ model OrganizationInvitation {
 }
 
 model Notification {
-  id             String    @id @default(uuid())
-  userId         String
-  type           String    // e.g. "MEMBER_INVITATION"
-  title          String
-  message        String?
-  invitationId   String?
-  readAt         DateTime?
-  createdAt      DateTime  @default(now())
+  id           String    @id @default(uuid())
+  userId       String
+  type         String // e.g. "MEMBER_INVITATION"
+  title        String
+  message      String?
+  invitationId String?
+  readAt       DateTime?
+  createdAt    DateTime  @default(now())
 
-  user           User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  invitation     OrganizationInvitation? @relation(fields: [invitationId], references: [id], onDelete: SetNull)
+  user       User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  invitation OrganizationInvitation? @relation(fields: [invitationId], references: [id], onDelete: SetNull)
 
   @@index([userId, readAt])
   @@index([userId, createdAt])
 }
 
 model AuditLog {
-  id             String   @id @default(uuid())
+  id             String @id @default(uuid())
   organizationId String
-  
+
   // Actor
-  actorId        String?  
-  actor          User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
-  
+  actorId String?
+  actor   User?   @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
   // Action
-  action         String   // e.g., "PROJECT_CREATED", "MEMBER_INVITED"
-  
+  action String // e.g., "PROJECT_CREATED", "MEMBER_INVITED"
+
   // Resource
-  resourceType   String   // e.g., "Project", "OrganizationMember", "Subscription"
-  resourceId     String   // The UUID of the resource
-  
+  resourceType String // e.g., "Project", "OrganizationMember", "Subscription"
+  resourceId   String // The UUID of the resource
+
   // Context
-  metadata       Json?    // Snapshot data (must include actor details for user events)
-  createdAt      DateTime @default(now())
+  metadata  Json? // Snapshot data (must include actor details for user events)
+  createdAt DateTime @default(now())
 
   // Organization foreign key with cascade on organization deletion
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@index([organizationId])
   @@index([actorId])
@@ -208,12 +289,12 @@ model AuditLog {
 }
 
 model FeatureFlag {
-  id             String       @id @default(uuid())
+  id             String   @id @default(uuid())
   organizationId String
   key            String
-  enabled        Boolean      @default(false)
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  enabled        Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
@@ -221,16 +302,16 @@ model FeatureFlag {
 }
 
 model UsageEvent {
-  id             String   @id @default(uuid())
+  id             String @id @default(uuid())
   organizationId String
 
-  metric         String   // Base-unit string (e.g. STORAGE_MB)
-  quantity       Int      // Integer quantity
+  metric   String // Base-unit string (e.g. STORAGE_MB)
+  quantity Int // Integer quantity
 
-  occurredAt     DateTime? // Optional: when consumption actually happened
-  createdAt      DateTime @default(now()) // Immutable ledger position
+  occurredAt DateTime? // Optional: when consumption actually happened
+  createdAt  DateTime  @default(now()) // Immutable ledger position
 
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@index([organizationId, metric, createdAt, id])
 }
@@ -242,23 +323,23 @@ enum UsageSyncStatus {
 }
 
 model UsageSyncLog {
-  id              String   @id @default(uuid())
-  organizationId  String
+  id             String @id @default(uuid())
+  organizationId String
 
-  metric          String
+  metric                 String
   syncedThroughTimestamp DateTime
   syncedThroughId        String
-  
-  quantity        Int      // The delta being reported in this submission
-  
-  status          UsageSyncStatus   @default(PENDING)
-  idempotencyKey  String   @unique
-  stripeMeterEventId String?
-  
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
 
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  quantity Int // The delta being reported in this submission
+
+  status             UsageSyncStatus @default(PENDING)
+  idempotencyKey     String          @unique
+  stripeMeterEventId String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@index([organizationId, metric, syncedThroughTimestamp, syncedThroughId])
   @@index([status])

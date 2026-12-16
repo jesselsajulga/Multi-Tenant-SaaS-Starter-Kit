@@ -3,6 +3,8 @@ import request from 'supertest';
 import { buildApp } from '../src/app';
 import { FastifyInstance } from 'fastify';
 import { createTestUser, createTestOrg } from './test-utils';
+import { prisma } from '../src/db';
+import { storageBucket } from '../src/storage/client';
 
 describe('Projects API', () => {
   let app: FastifyInstance;
@@ -133,22 +135,71 @@ describe('Projects API', () => {
     expect(response.status).toBe(400);
   });
 
-  it('should delete a project', async () => {
+  it('should delete a project and queue its files for storage cleanup', async () => {
+    const storageKey = `${orgId}/${projectId}/test-file`;
+
+    // Create a file record before deleting the project.
+    await prisma.file.create({
+      data: {
+        name: 'test-file.txt',
+        originalName: 'test-file.txt',
+        mimeType: 'text/plain',
+        size: 1024n,
+        storageKey,
+        organizationId: orgId,
+        projectId,
+        status: 'READY',
+      },
+    });
+
     const response = await request(app.server)
       .delete(`/projects/${projectId}`)
       .set('Cookie', ownerCookies)
       .set('x-organization-id', orgId);
 
     expect(response.status).toBe(200);
-    expect(response.body.message).toBe("Project deleted");
+    expect(response.body.message).toBe('Project deleted');
 
-    // Verify deletion
+    // Verify project deletion.
     const getRes = await request(app.server)
       .get(`/projects/${projectId}`)
       .set('Cookie', ownerCookies)
       .set('x-organization-id', orgId);
 
     expect(getRes.status).toBe(404);
+
+    // Verify file metadata was removed by the project cascade.
+    const deletedFile = await prisma.file.findUnique({
+      where: { storageKey },
+    });
+
+    expect(deletedFile).toBeNull();
+
+    // Verify the cleanup job survived the project deletion.
+    const cleanupJob = await prisma.storageCleanupJob.findUnique({
+      where: { storageKey },
+    });
+
+    expect(cleanupJob).not.toBeNull();
+    expect(cleanupJob?.bucket).toBe(storageBucket);
+    expect(cleanupJob?.organizationId).toBe(orgId);
+    expect(cleanupJob?.projectId).toBe(projectId);
+    expect(cleanupJob?.status).toBe('PENDING');
+
+    // Verify the deletion audit event.
+    const auditLog = await prisma.auditLog.findFirst({
+      where: {
+        organizationId: orgId,
+        action: 'PROJECT_DELETED',
+        resourceId: projectId,
+      },
+    });
+
+    expect(auditLog).not.toBeNull();
+    expect(auditLog?.metadata).toMatchObject({
+      name: 'Alpha Project Renamed',
+      fileCount: 1,
+    });
   });
 
   it('should reject descriptions longer than 500 characters', async () => {

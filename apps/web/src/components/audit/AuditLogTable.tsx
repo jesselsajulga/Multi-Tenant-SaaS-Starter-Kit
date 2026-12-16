@@ -59,6 +59,8 @@ function formatActionHuman(log: AuditLog): string {
       return `${actor} updated organization settings`;
     case "BILLING_SUBSCRIPTION_UPDATED":
       return `Subscription plan updated`;
+    case "FILE_UPLOAD_EXPIRED":
+      return `Upload of ${log.metadata?.name ? `"${log.metadata.name}"` : "a file"} expired before it was completed`;
     default:
       return `${actor} performed ${log.action.toLowerCase().replace(/_/g, " ")}`;
   }

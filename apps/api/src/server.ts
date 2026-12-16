@@ -1,37 +1,67 @@
 import "dotenv/config";
 import { buildApp } from "./app";
 import { prisma } from "./db";
+import { createShutdownHandler } from "./shutdown";
+import { ensureStorageBucket } from "./storage/client";
+import { safeErrorSummary, safeStackFrames } from "./storage/safe-error";
+import {
+  startStorageCleanupWorker,
+  verifyStorageCleanupAccess,
+  type StorageCleanupWorker,
+} from "./workers/storage-cleanup.worker";
+
+// Must exceed the worker's per-delete deadline (15s) plus its database writes.
+const SHUTDOWN_TIMEOUT_MS = 30_000;
 
 const app = buildApp();
+let cleanupWorker: StorageCleanupWorker | undefined;
+
+const shutdown = createShutdownHandler({
+  timeoutMs: SHUTDOWN_TIMEOUT_MS,
+  logger: app.log,
+  steps: [
+    // Stop claiming jobs and let the in-flight job settle before closing the DB pool.
+    () => cleanupWorker?.stop(),
+    () => app.close(),
+    () => prisma.$disconnect(),
+  ],
+});
 
 const start = async () => {
   try {
+    await ensureStorageBucket();
+
     await app.listen({
       host: "0.0.0.0",
       port: 4000,
     });
+
+    // Opt-in: deletes stored objects, so it must be enabled explicitly per environment.
+    if (process.env.STORAGE_CLEANUP_WORKER_ENABLED === "true") {
+      const interval = process.env.STORAGE_CLEANUP_INTERVAL_MS;
+      const { failedJobs } = await verifyStorageCleanupAccess();
+      if (failedJobs > 0) {
+        app.log.warn({ failedJobs }, "Storage cleanup has FAILED jobs awaiting review");
+      }
+
+      // A signal may have arrived during the awaits above.
+      if (!shutdown.isShuttingDown()) {
+        cleanupWorker = startStorageCleanupWorker({
+          intervalMs: interval ? Number(interval) : undefined,
+          logger: app.log,
+        });
+        app.log.info("Storage cleanup worker started");
+      }
+    }
   } catch (error) {
-    app.log.error(error);
-    process.exit(1);
-  }
-};
-
-// Graceful shutdown handling
-const handleShutdown = async (signal: string) => {
-  app.log.info(`Received ${signal}. Initiating graceful shutdown...`);
-  try {
-    await app.close();
+    // Bucket, database and worker checks fail with SDK/driver errors; see storage/safe-error.ts.
+    app.log.error({ err: safeErrorSummary(error), frames: safeStackFrames(error) }, "Startup failed");
     await prisma.$disconnect();
-    app.log.info("Server and database connections closed cleanly.");
-    process.exit(0);
-  } catch (err) {
-    app.log.error(err as any, "Error during graceful shutdown");
     process.exit(1);
   }
 };
 
-process.on("SIGTERM", () => handleShutdown("SIGTERM"));
-process.on("SIGINT", () => handleShutdown("SIGINT"));
+process.on("SIGTERM", () => shutdown.handle("SIGTERM"));
+process.on("SIGINT", () => shutdown.handle("SIGINT"));
 
 start();
-

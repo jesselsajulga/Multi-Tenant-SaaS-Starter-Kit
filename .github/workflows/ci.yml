@@ -44,6 +44,15 @@ jobs:
       GOOGLE_CLIENT_ID: "fake-client-id"
       GOOGLE_CLIENT_SECRET: "fake-client-secret"
       FRONTEND_URL: "http://localhost:3000"
+      # Fake, test-only storage settings: src/storage/client.ts requires them at import,
+      # and every test that touches storage mocks it. Port 1 on loopback is closed, so a
+      # call that escaped a mock fails at once instead of reaching real storage.
+      S3_ENDPOINT: "http://127.0.0.1:1"
+      S3_REGION: "us-east-1"
+      S3_BUCKET: "ci-fake-bucket"
+      S3_ACCESS_KEY: "ci-fake-access-key"
+      S3_SECRET_KEY: "ci-fake-secret-key"
+      S3_FORCE_PATH_STYLE: "true"
 
     steps:
     - name: Checkout repository
@@ -83,6 +92,19 @@ jobs:
         npx prisma generate
         npx prisma migrate deploy
 
+    # The storage integration suites wipe and race on tables, so they run only against a
+    # separate database carrying the marker that tests/isolated-db.ts checks (it also
+    # refuses if this is the DATABASE_URL database). Same throwaway service, own database.
+    - name: Provision isolated storage integration-test database
+      working-directory: ./apps/api
+      env:
+        DATABASE_URL: "postgresql://root:rootpassword@localhost:5432/saas_storage_it?schema=public"
+      run: |
+        PGPASSWORD=rootpassword psql -v ON_ERROR_STOP=1 -h localhost -U root -d saas_test_db \
+          -c "CREATE DATABASE saas_storage_it" \
+          -c "COMMENT ON DATABASE saas_storage_it IS 'storage-cleanup-integration-test'"
+        npx prisma migrate deploy
+
     - name: Verify Database Roles & Security Configuration
       run: |
         PGPASSWORD=rootpassword psql -h localhost -U root -d saas_test_db -c "
@@ -101,4 +123,6 @@ jobs:
 
     - name: Run API Tests (Vitest + Supertest)
       working-directory: ./apps/api
+      env:
+        STORAGE_CLEANUP_TEST_DATABASE_URL: "postgresql://root:rootpassword@localhost:5432/saas_storage_it?schema=public"
       run: npm test

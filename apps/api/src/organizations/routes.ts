@@ -3,6 +3,8 @@ import { prisma } from "../db";
 import { authenticateRequest } from "../auth/authenticate";
 import { authorizeOrganizationAccess } from "../auth/authorize";
 import { createOrganizationSchema, updateOrganizationSchema } from "./schema";
+import { storageBucket } from "../storage/client";
+import { lockForOrganizationDeletion, uploadWindowClosesAt } from "../storage/lifecycle";
 
 export async function organizationRoutes(app: FastifyInstance) {
   // CREATE
@@ -81,9 +83,9 @@ export async function organizationRoutes(app: FastifyInstance) {
 
     const access = await authorizeOrganizationAccess(id, auth.user.id);
     if (access.error || !access.membership) {
-      return reply.status(access.status || 403).send({ 
+      return reply.status(access.status || 403).send({
         error: access.error || "Forbidden",
-        code: access.code || "PERMISSION_DENIED" 
+        code: access.code || "PERMISSION_DENIED"
       });
     }
 
@@ -91,9 +93,9 @@ export async function organizationRoutes(app: FastifyInstance) {
       where: { id },
     });
 
-    return reply.status(200).send({ 
+    return reply.status(200).send({
       organization: org,
-      role: access.membership.role 
+      role: access.membership.role
     });
   });
 
@@ -151,9 +153,9 @@ export async function organizationRoutes(app: FastifyInstance) {
     // Centralized RBAC authorization check requiring OWNER
     const access = await authorizeOrganizationAccess(id, auth.user.id, "OWNER");
     if (access.error) {
-      return reply.status(access.status || 403).send({ 
+      return reply.status(access.status || 403).send({
         error: access.error,
-        code: access.code 
+        code: access.code
       });
     }
 
@@ -176,15 +178,15 @@ export async function organizationRoutes(app: FastifyInstance) {
           await stripe.subscriptions.cancel(org.subscription.stripeSubscriptionId);
         } catch (stripeErr: any) {
           // Allow deletion if subscription was already deleted or not found in Stripe
-          const isNotFoundOrCanceled = 
-            stripeErr?.code === "resource_missing" || 
+          const isNotFoundOrCanceled =
+            stripeErr?.code === "resource_missing" ||
             stripeErr?.statusCode === 404 ||
             stripeErr?.message?.includes("No such subscription");
 
           if (!isNotFoundOrCanceled) {
             app.log.error({ err: stripeErr }, "Failed to cancel active Stripe subscription during workspace deletion");
-            return reply.status(500).send({ 
-              error: "Failed to cancel active Stripe subscription. Workspace deletion aborted to prevent billing errors." 
+            return reply.status(500).send({
+              error: "Failed to cancel active Stripe subscription. Workspace deletion aborted to prevent billing errors."
             });
           }
         }
@@ -206,7 +208,11 @@ export async function organizationRoutes(app: FastifyInstance) {
 
     // Atomic transaction for organization destruction
     await prisma.$transaction(async (tx) => {
-      // Re-validate in-transaction that user is still OWNER
+      // Wait for in-flight uploads anywhere in the workspace to commit their File
+      // rows, and block new ones, so the files collected below are complete.
+      await lockForOrganizationDeletion(tx, id);
+
+      // Re-validate in-transaction that user is still OWNER.
       const membership = await tx.organizationMember.findUnique({
         where: {
           organizationId_userId: {
@@ -220,10 +226,39 @@ export async function organizationRoutes(app: FastifyInstance) {
         throw new Error("UNAUTHORIZED");
       }
 
-      // Set transaction-scoped setting allowing AuditLog deletion
-      await tx.$executeRaw`SELECT set_config('app.allow_organization_deletion', 'true', TRUE);`;
+      // Collect file storage keys before cascading deletion.
+      const files = await tx.file.findMany({
+        where: {
+          organizationId: id,
+        },
+        select: {
+          storageKey: true,
+          projectId: true,
+          createdAt: true,
+        },
+      });
 
-      // Cascade delete the Organization
+      // Queue storage cleanup jobs, not before each file's upload URL has stopped working.
+      if (files.length > 0) {
+        await tx.storageCleanupJob.createMany({
+          data: files.map((file) => ({
+            storageKey: file.storageKey,
+            bucket: storageBucket,
+            organizationId: id,
+            projectId: file.projectId,
+            nextAttemptAt: uploadWindowClosesAt(file.createdAt),
+          })),
+          // A concurrent single-file delete may have queued a follow-up already.
+          skipDuplicates: true,
+        });
+      }
+
+      // Set transaction-scoped setting allowing AuditLog deletion.
+      await tx.$executeRaw`
+    SELECT set_config('app.allow_organization_deletion', 'true', TRUE);
+  `;
+
+      // Cascade delete the Organization.
       await tx.organization.delete({
         where: { id },
       });
