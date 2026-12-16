@@ -26,7 +26,7 @@ Last updated 2026-12-16. Reviewed 2026-12-16 against the code, 54 commits (2026-
 **Rules of the road:** tests never run against the dev database unguarded (see CLAUDE.md);
 security fixes come before features that build on them; one phase at a time.
 
-**You are here:** Phase 7 backend done → **Phase 0 (secure the work)** → Phase 8 (workspace UI).
+**You are here:** Phase 0 done → **Phase 8 (workspace UI)**.
 
 ---
 
@@ -40,8 +40,11 @@ passes and the privilege migration. One accident loses it.
 - [x] Commit in logical slices: gitignore, project description UI, storage, security, privileges,
       docs (`d1ebce8`..). Intermediate commits are not each build-checked; the final state is tested
 - [x] Pick one package manager for `apps/web`: npm (`pnpm-lock.yaml` is ignored as a stray)
-- [ ] Push and confirm CI is green (API tests, `db-privileges`, storage integration suites)
-- [ ] Decide on dev DB leftovers: test data from the incident and the 34 expired uploads
+- [x] Push and confirm CI is green (API tests, `db-privileges`, storage integration suites):
+      run 49791230545 on `8633ac3` passed
+- [x] Decide on dev DB leftovers: kept as is (2026-12-16). All files and cleanup jobs belong to
+      `@example.com` test workspaces; SQL deletes would orphan Silo objects and a DB rebuild would
+      break the bucket ownership marker
 
 ## Phase 1 — Foundation and tooling
 
@@ -118,6 +121,8 @@ passes and the privilege migration. One accident loses it.
 
 ## Phase 8 — Project workspace UI (next major phase)
 
+- [~] UI/UX design system: `DESIGN.md` written (2026-12-16); its backlog items 1–5 (Button
+      `asChild`, Geist font, semantic tokens, `EmptyState` + `error.tsx`, toast) still to build
 - [ ] Project workspace layout (today `[projectId]` shows only settings)
 - [ ] Project Contents: folder tree, breadcrumbs, create/rename/move/delete folders
 - [ ] Upload: signed headers, `File` as body, progress, retry, 0-byte and size limits, errors
