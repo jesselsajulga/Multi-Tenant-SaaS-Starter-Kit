@@ -24,13 +24,10 @@ async function main() {
     END $$;
   `);
 
-  console.log('Granted role app_user');
-
-  // Grant privileges
-  await prisma.$executeRawUnsafe(`GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO app_user;`);
-  await prisma.$executeRawUnsafe(`GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO app_user;`);
-
-  console.log('Database setup complete.');
+  // Table privileges belong to the migrations (least privilege, see
+  // prisma/migrations/*_least_privilege_app_user). Never grant ALL here: it would give
+  // app_user TRUNCATE and every column of every existing table, whatever runs first.
+  console.log('Role app_user is ready. Run `npx prisma migrate deploy` to apply its privileges.');
 }
 
 main()
