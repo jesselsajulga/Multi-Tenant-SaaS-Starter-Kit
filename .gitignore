@@ -8,3 +8,16 @@ coverage/
 *.log
 .DS_Store
 Thumbs.db
+
+# Database dumps hold user data and password hashes
+*.dump
+
+# Local tool state (not project config)
+graphify-out/
+.guardrails/
+.serena/
+.claude/settings.local.json
+Modelfile
+
+# apps/web uses npm (package-lock.json); a pnpm lockfile is a stray
+apps/web/pnpm-lock.yaml
