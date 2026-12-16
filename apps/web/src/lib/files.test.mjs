@@ -8,6 +8,7 @@ import {
     formatBytes,
     buildFolderOptions,
     sortEntries,
+    relativeTime,
 } from "./files.ts";
 
 test("rejects empty, oversized and long-named files", () => {
@@ -61,4 +62,13 @@ test("builds an indented folder list and disables the moving subtree", () => {
 test("sorts names naturally and case-insensitively", () => {
     const sorted = sortEntries([{ name: "file10" }, { name: "File2" }, { name: "apple" }]);
     assert.deepEqual(sorted.map((e) => e.name), ["apple", "File2", "file10"]);
+});
+
+test("describes times relative to now", () => {
+    const now = new Date("2026-12-17T12:00:00Z");
+    assert.equal(relativeTime(new Date("2026-12-17T11:59:30Z"), now), "just now");
+    assert.equal(relativeTime(new Date("2026-12-17T11:55:00Z"), now), "5 minutes ago");
+    assert.equal(relativeTime(new Date("2026-12-17T09:00:00Z"), now), "3 hours ago");
+    assert.equal(relativeTime(new Date("2026-12-16T12:00:00Z"), now), "yesterday");
+    assert.equal(relativeTime(new Date("2026-12-10T12:00:00Z"), now), "7 days ago");
 });

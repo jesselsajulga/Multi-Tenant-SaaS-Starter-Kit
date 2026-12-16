@@ -9,12 +9,14 @@ interface ProjectSettingsProps {
   organizationId: string;
   projectId: string;
   initialName: string;
+  canManage: boolean;
 }
 
 export function ProjectSettingsClient({
   organizationId,
   projectId,
   initialName,
+  canManage,
 }: ProjectSettingsProps) {
   const router = useRouter();
 
@@ -110,7 +112,13 @@ export function ProjectSettingsClient({
   };
 
   return (
-    <div className="space-y-8 max-w-2xl mt-8">
+    <div className="space-y-8 max-w-2xl">
+      {!canManage && (
+        <p className="text-sm text-muted-foreground">
+          Only workspace owners can edit or delete projects.
+        </p>
+      )}
+
       {/* Edit Section */}
       <div className="bg-white border border-zinc-200 rounded-lg p-6">
         <h2 className="text-lg font-medium text-zinc-900 mb-4">
@@ -144,7 +152,7 @@ export function ProjectSettingsClient({
           </div>
 
           <div className="flex justify-end gap-2 pt-2">
-            {!isEditing ? (
+            {!canManage ? null : !isEditing ? (
               <button
                 type="button"
                 onClick={() => setIsEditing(true)}
@@ -201,7 +209,9 @@ export function ProjectSettingsClient({
             {!showDeleteConfirm ? (
               <button
                 onClick={() => setShowDeleteConfirm(true)}
-                className="px-4 py-2 text-sm font-medium text-red-600 bg-white border border-red-200 rounded-md hover:bg-red-50 hover:border-red-300 transition-colors shrink-0 ml-4"
+                disabled={!canManage}
+                title={canManage ? undefined : "Only workspace owners can edit or delete projects."}
+                className="px-4 py-2 text-sm font-medium text-red-600 bg-white border border-red-200 rounded-md hover:bg-red-50 hover:border-red-300 transition-colors shrink-0 ml-4 disabled:opacity-50 disabled:pointer-events-none"
               >
                 Delete Project
               </button>

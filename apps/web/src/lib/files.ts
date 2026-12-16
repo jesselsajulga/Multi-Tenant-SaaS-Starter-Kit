@@ -58,3 +58,19 @@ export function buildFolderOptions(folders: FolderNode[], movingId?: string): Fo
     visit(null, 0, false);
     return options;
 }
+
+// "3 hours ago", "yesterday"; the absolute date goes in the element's title.
+export function relativeTime(date: Date, now: Date = new Date()): string {
+    const seconds = Math.floor((now.getTime() - date.getTime()) / 1000);
+    if (seconds < 60) return "just now";
+    const format = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+    const minutes = Math.floor(seconds / 60);
+    if (minutes < 60) return format.format(-minutes, "minute");
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return format.format(-hours, "hour");
+    const days = Math.floor(hours / 24);
+    if (days < 30) return format.format(-days, "day");
+    const months = Math.floor(days / 30);
+    if (months < 12) return format.format(-months, "month");
+    return format.format(-Math.floor(months / 12), "year");
+}
