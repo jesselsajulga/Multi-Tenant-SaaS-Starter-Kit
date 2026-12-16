@@ -244,12 +244,13 @@ Name                        Size      Uploaded          ⋯
   running, Retry on failure. Progress needs `XMLHttpRequest` upload events (`fetch` has none).
 - Follow the upload contract in CLAUDE.md: send the signed `Content-Type`, the `File` itself as
   the body, never set `Content-Length`.
-- A file stuck in `PENDING` (tab closed mid-upload) shows as "Upload incomplete" with Delete;
-  the server expires it later.
+- Unfinished uploads left by a closed tab stay hidden; the server expires them (Phase 8 decision,
+  see `docs/superpowers/specs/2026-12-17-phase-8-project-workspace-design.md`).
 - Toast on completion of a batch: "3 files uploaded".
 
-**Delete.** `ConfirmDialog` naming the item; folder delete states what it contains ("Delete
-'Drafts' and its 12 files?"). Row shows a pending state until the server confirms.
+**Delete.** `ConfirmDialog` naming the item. Folder delete is recursive and states what it
+contains: "Delete 'Drafts'?" / "This deletes 3 folders and 12 files. This can't be undone." The
+built version is specified in the Phase 8 design doc above, which supersedes this section.
 
 **Permissions.** Mirror the API: show only actions the role may perform; disabled with a reason
 where it helps.
@@ -286,8 +287,8 @@ where it helps.
 
 ## 9. Change backlog (from the audit)
 
-Ordered by impact. Items 1–5 are small and are best done at the start of Phase 8, because the file
-UI builds on them.
+Ordered by impact. Items 1–5 are done (Phase 8, 2026-12-17; the `success` Button variant stays,
+it has callers). Item 12 is partly done (root description fixed).
 
 | # | Change | Where | Size |
 |---|---|---|---|

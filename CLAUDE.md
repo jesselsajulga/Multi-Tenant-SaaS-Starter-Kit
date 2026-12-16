@@ -127,6 +127,8 @@ Use the established authorization helpers:
 
 These helpers return `{ error, code, status }` on failure. Routes must check for the `error` property rather than assuming authorization always throws an exception.
 
+Project update and delete require `OWNER` (`authorizeRequest(request, userId, "OWNER")`). Files and folders are open to every workspace member.
+
 Authorization must remain enforced on the backend. Frontend visibility is not a security boundary.
 
 ### ESM and NodeNext
@@ -177,6 +179,7 @@ This pattern is used by:
 - File upload URL creation.
 - File upload completion.
 - File deletion.
+- Folder deletion (recursive: deletes the subtree's files and queues their cleanup) and folder moves.
 - Project deletion.
 
 Do not remove the transaction-local role or tenant context from these workflows.
@@ -290,7 +293,7 @@ Do not modify an existing development bucket without explicit authorization.
 - Expiration writes `FILE_UPLOAD_EXPIRED` audit entries.
 - The expiry sweep uses `FOR UPDATE SKIP LOCKED`, so it skips rows currently locked by another transaction.
 - Completion changes a file from `PENDING` to `READY` only if the row is still `PENDING`. If it is no longer pending, completion returns `409`.
-- The project lifecycle lock orders the sweep against project deletion and file creation. Completion does not use the project advisory lock.
+- The project lifecycle lock orders the sweep against project deletion, folder deletion and moves, and file creation. Upload-URL creation re-checks the target folder under that lock. Completion does not use the project advisory lock.
 - Preserve the row-locking and conditional state-transition behavior. Do not replace it with assumptions about advisory-lock protection.
 - The worker runs the expiry sweep on its reconciliation schedule.
 
@@ -298,7 +301,7 @@ Do not modify an existing development bucket without explicit authorization.
 
 `StorageCleanupJob` tracks object deletion work.
 
-- File, project and workspace deletion and the upload-expiry sweep queue cleanup jobs in the same transaction, with `nextAttemptAt = uploadWindowClosesAt(createdAt)`. Any new deletion path must do the same, so an active presigned upload cannot recreate an object after cleanup.
+- File, folder, project and workspace deletion and the upload-expiry sweep queue cleanup jobs in the same transaction, with `nextAttemptAt = uploadWindowClosesAt(createdAt)`. Any new deletion path must do the same, so an active presigned upload cannot recreate an object after cleanup.
 - The worker uses `FOR UPDATE SKIP LOCKED`.
 - Lock tokens protect job ownership.
 - Retries and stale-lock recovery must remain functional.

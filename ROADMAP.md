@@ -6,7 +6,7 @@ clone, configure and deploy, with tenant isolation they can trust.
 **Scope:** a *starter kit*: auth, workspaces, teams, billing, projects and files, done properly.
 Product features (tasks, timelines, links) are optional extras, decided at the end.
 
-Last updated 2026-12-16. Reviewed 2026-12-16 against the code, 54 commits (2026-08-22 → 2026-12-09), 29 migrations,
+Last updated 2026-12-17. Reviewed 2026-12-16 against the code, 54 commits (2026-08-22 → 2026-12-09), 29 migrations,
 49 API routes and 17 web pages. Status: `[x]` done and verified, `[~]` partly done, `[ ]` not started.
 
 ---
@@ -26,7 +26,7 @@ Last updated 2026-12-16. Reviewed 2026-12-16 against the code, 54 commits (2026-
 **Rules of the road:** tests never run against the dev database unguarded (see CLAUDE.md);
 security fixes come before features that build on them; one phase at a time.
 
-**You are here:** Phase 0 done → **Phase 8 (workspace UI)**.
+**You are here:** Phase 8 built on `feat/phase-8-workspace`, browser walkthrough pending → Phase 9 (browser tests).
 
 ---
 
@@ -121,13 +121,19 @@ passes and the privilege migration. One accident loses it.
 
 ## Phase 8 — Project workspace UI (next major phase)
 
-- [~] UI/UX design system: `DESIGN.md` written (2026-12-16); its backlog items 1–5 (Button
-      `asChild`, Geist font, semantic tokens, `EmptyState` + `error.tsx`, toast) still to build
-- [ ] Project workspace layout (today `[projectId]` shows only settings)
-- [ ] Project Contents: folder tree, breadcrumbs, create/rename/move/delete folders
-- [ ] Upload: signed headers, `File` as body, progress, retry, 0-byte and size limits, errors
-- [ ] File list, download, delete; loading, empty and error states
-- [ ] Permission-aware actions (OWNER vs MEMBER)
+- [x] UI/UX design system: `DESIGN.md`; backlog 1–5 built (Button `asChild`, Geist, tokens,
+      `EmptyState` + workspace `error.tsx`, toasts); `apiClient` no longer breaks bodiless DELETEs
+- [~] Project workspace layout: Files and Settings tabs, `?folder=` deep links, breadcrumbs. Built,
+      lint/build green; browser walkthrough pending
+- [~] Project contents: create/rename/move/delete folders (breadcrumbs instead of a tree). API:
+      recursive delete with cleanup jobs, moves locked against deletes, 409 on cycles, `?all=true`,
+      contents summary, all tested. UI built; browser walkthrough pending
+- [~] Upload: signed `Content-Type` only, `File` as body, progress, cancel, retry, 0-byte/100 MB/
+      255-char checks (unit-tested); upload into a deleted folder now 404 (tested). Browser check
+      against Silo pending
+- [~] File list, download, delete; loading, empty and error states. Built; browser check pending
+- [x] Permission-aware actions: project edit/delete owner-only in the API (tested) and the
+      settings UI; files and folders open to all members by decision
 - [ ] Exit test: a user manages a project's files entirely in the browser (Phase 9 harness)
 
 ## Phase 9 — Browser testing (start together with Phase 8)
