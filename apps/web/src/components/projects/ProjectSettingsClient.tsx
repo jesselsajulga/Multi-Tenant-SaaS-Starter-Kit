@@ -1,8 +1,9 @@
+
 "use client";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Trash2, Save } from "lucide-react";
+import { Loader2, Trash2, Save, X } from "lucide-react";
 
 interface ProjectSettingsProps {
   organizationId: string;
@@ -10,9 +11,13 @@ interface ProjectSettingsProps {
   initialName: string;
 }
 
-export function ProjectSettingsClient({ organizationId, projectId, initialName }: ProjectSettingsProps) {
+export function ProjectSettingsClient({
+  organizationId,
+  projectId,
+  initialName,
+}: ProjectSettingsProps) {
   const router = useRouter();
-  
+
   // Edit State
   const [name, setName] = useState(initialName);
   const [isEditing, setIsEditing] = useState(false);
@@ -24,9 +29,20 @@ export function ProjectSettingsClient({ organizationId, projectId, initialName }
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
+  const hasChanges = name.trim() !== initialName;
+
+  const handleCancelEdit = () => {
+    setName(initialName);
+    setEditError(null);
+    setIsEditing(false);
+  };
+
   const handleUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || name === initialName) {
+
+    if (!name.trim()) return;
+
+    if (!hasChanges) {
       setIsEditing(false);
       return;
     }
@@ -43,7 +59,9 @@ export function ProjectSettingsClient({ organizationId, projectId, initialName }
           "Content-Type": "application/json",
           "x-organization-id": organizationId,
         },
-        body: JSON.stringify({ name: name.trim() }),
+        body: JSON.stringify({
+          name: name.trim(),
+        }),
       });
 
       if (!res.ok) {
@@ -53,8 +71,10 @@ export function ProjectSettingsClient({ organizationId, projectId, initialName }
 
       setIsEditing(false);
       router.refresh();
-    } catch (err: any) {
-      setEditError(err.message);
+    } catch (err: unknown) {
+      setEditError(
+        err instanceof Error ? err.message : "Failed to update project"
+      );
     } finally {
       setEditLoading(false);
     }
@@ -81,8 +101,10 @@ export function ProjectSettingsClient({ organizationId, projectId, initialName }
 
       router.push(`/organizations/${organizationId}/projects`);
       router.refresh();
-    } catch (err: any) {
-      setDeleteError(err.message);
+    } catch (err: unknown) {
+      setDeleteError(
+        err instanceof Error ? err.message : "Failed to delete project"
+      );
       setDeleteLoading(false);
     }
   };
@@ -91,8 +113,10 @@ export function ProjectSettingsClient({ organizationId, projectId, initialName }
     <div className="space-y-8 max-w-2xl mt-8">
       {/* Edit Section */}
       <div className="bg-white border border-zinc-200 rounded-lg p-6">
-        <h2 className="text-lg font-medium text-zinc-900 mb-4">Project Settings</h2>
-        
+        <h2 className="text-lg font-medium text-zinc-900 mb-4">
+          Project Settings
+        </h2>
+
         {editError && (
           <div className="mb-4 p-3 text-sm text-red-600 bg-red-50 rounded-md border border-red-100">
             {editError}
@@ -101,38 +125,58 @@ export function ProjectSettingsClient({ organizationId, projectId, initialName }
 
         <form onSubmit={handleUpdate} className="space-y-4 max-w-md">
           <div>
-            <label htmlFor="name" className="block text-sm font-medium text-zinc-700 mb-1">
+            <label
+              htmlFor="name"
+              className="block text-sm font-medium text-zinc-700 mb-1"
+            >
               Project Name
             </label>
-            <div className="flex gap-2">
-              <input
-                id="name"
-                type="text"
-                required
-                disabled={!isEditing || editLoading}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="flex-1 px-3 py-2 border border-zinc-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-sm disabled:bg-zinc-50 disabled:text-zinc-500"
-              />
-              {!isEditing ? (
+            <input
+              id="name"
+              type="text"
+              required
+              maxLength={255}
+              disabled={!isEditing || editLoading}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="w-full px-3 py-2 border border-zinc-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-sm disabled:bg-zinc-50 disabled:text-zinc-500"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            {!isEditing ? (
+              <button
+                type="button"
+                onClick={() => setIsEditing(true)}
+                className="px-4 py-2 text-sm font-medium text-zinc-700 bg-white border border-zinc-300 rounded-md hover:bg-zinc-50"
+              >
+                Edit
+              </button>
+            ) : (
+              <>
                 <button
                   type="button"
-                  onClick={() => setIsEditing(true)}
-                  className="px-4 py-2 text-sm font-medium text-zinc-700 bg-white border border-zinc-300 rounded-md hover:bg-zinc-50"
+                  onClick={handleCancelEdit}
+                  disabled={editLoading}
+                  className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-zinc-700 bg-white border border-zinc-300 rounded-md hover:bg-zinc-50 disabled:opacity-50"
                 >
-                  Edit
+                  <X className="w-4 h-4" />
+                  Cancel
                 </button>
-              ) : (
                 <button
                   type="submit"
-                  disabled={editLoading || !name.trim()}
+                  disabled={editLoading || !name.trim() || !hasChanges}
                   className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 disabled:opacity-50"
                 >
-                  {editLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                  Save
+                  {editLoading ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Save className="w-4 h-4" />
+                  )}
+                  Save Changes
                 </button>
-              )}
-            </div>
+              </>
+            )}
           </div>
         </form>
       </div>
@@ -145,12 +189,15 @@ export function ProjectSettingsClient({ organizationId, projectId, initialName }
         <div className="p-6 bg-white">
           <div className="flex items-center justify-between">
             <div>
-              <h4 className="text-sm font-medium text-zinc-900">Delete Project</h4>
+              <h4 className="text-sm font-medium text-zinc-900">
+                Delete Project
+              </h4>
               <p className="text-sm text-zinc-500 mt-1">
-                Permanently remove this project and all of its contents. This action cannot be undone.
+                Permanently remove this project and all of its contents. This
+                action cannot be undone.
               </p>
             </div>
-            
+
             {!showDeleteConfirm ? (
               <button
                 onClick={() => setShowDeleteConfirm(true)}
@@ -172,13 +219,17 @@ export function ProjectSettingsClient({ organizationId, projectId, initialName }
                   disabled={deleteLoading}
                   className="flex items-center gap-2 px-3 py-2 text-sm font-medium text-white bg-red-600 rounded-md hover:bg-red-700 disabled:opacity-50"
                 >
-                  {deleteLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                  {deleteLoading ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Trash2 className="w-4 h-4" />
+                  )}
                   Confirm Delete
                 </button>
               </div>
             )}
           </div>
-          
+
           {deleteError && (
             <div className="mt-4 p-3 text-sm text-red-600 bg-red-50 rounded-md border border-red-100">
               {deleteError}

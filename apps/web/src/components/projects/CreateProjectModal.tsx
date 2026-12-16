@@ -3,10 +3,12 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { X, Loader2, Plus } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
 
 export function CreateProjectModal({ organizationId }: { organizationId: string }) {
   const [isOpen, setIsOpen] = useState(false);
   const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const router = useRouter();
@@ -27,7 +29,10 @@ export function CreateProjectModal({ organizationId }: { organizationId: string 
           "Content-Type": "application/json",
           "x-organization-id": organizationId,
         },
-        body: JSON.stringify({ name: name.trim() }),
+        body: JSON.stringify({
+          name: name.trim(),
+          description: description.trim() || undefined,
+        }),
       });
 
       if (!res.ok) {
@@ -37,9 +42,10 @@ export function CreateProjectModal({ organizationId }: { organizationId: string 
 
       setIsOpen(false);
       setName("");
+      setDescription("");
       router.refresh();
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to create project");
     } finally {
       setLoading(false);
     }
@@ -90,6 +96,23 @@ export function CreateProjectModal({ organizationId }: { organizationId: string 
               className="w-full px-3 py-2 border border-zinc-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-sm"
               placeholder="e.g. Q4 Marketing Campaign"
             />
+          </div>
+
+          <div>
+            <label htmlFor="description" className="block text-sm font-medium text-zinc-700 mb-1">
+              Description <span className="font-normal text-zinc-400">(Optional)</span>
+            </label>
+            <Textarea
+              id="description"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              maxLength={500}
+              rows={3}
+              placeholder="What is this project about?"
+            />
+            <p className="mt-1 text-xs text-zinc-400 text-right">
+              {description.length}/500
+            </p>
           </div>
 
           <div className="flex justify-end gap-3 pt-4 border-t border-zinc-100">

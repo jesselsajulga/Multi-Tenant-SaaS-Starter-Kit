@@ -5,6 +5,14 @@ import Link from "next/link";
 import { CreateProjectModal } from "@/components/projects/CreateProjectModal";
 import { PageHeader } from "@/components/layout/page-header";
 
+// The fields this page reads from GET /projects.
+type ProjectSummary = {
+  id: string;
+  name: string;
+  description: string | null;
+  createdAt: string;
+};
+
 export default async function ProjectsPage({
   params,
 }: {
@@ -35,14 +43,14 @@ export default async function ProjectsPage({
           <ServerCrash className="w-10 h-10 text-zinc-400 mb-3" />
           <h2 className="text-base font-semibold text-zinc-900 mb-1">Unable to load projects</h2>
           <p className="text-sm text-zinc-500 max-w-md">
-            We couldn't retrieve the projects due to a server error. Please try again later.
+            We couldn&apos;t retrieve the projects due to a server error. Please try again later.
           </p>
         </div>
       </div>
     );
   }
 
-  const data = await res.json();
+  const data: { projects?: ProjectSummary[] } = await res.json();
   const projects = data.projects || [];
 
   return (
@@ -70,7 +78,7 @@ export default async function ProjectsPage({
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {projects.map((project: any) => (
+          {projects.map((project) => (
             <Link
               key={project.id}
               href={`/organizations/${organizationId}/projects/${project.id}`}
@@ -86,6 +94,12 @@ export default async function ProjectsPage({
                 <h3 className="text-sm font-semibold text-zinc-900 group-hover:text-zinc-950 transition-colors mb-1 truncate">
                   {project.name}
                 </h3>
+
+                {project.description && (
+                  <p className="text-xs text-zinc-500 mt-1 line-clamp-2">
+                    {project.description}
+                  </p>
+                )}
               </div>
               <div className="flex items-center gap-1.5 text-xs text-zinc-400 mt-4 pt-3 border-t border-zinc-100 font-mono">
                 <Calendar className="w-3.5 h-3.5 text-zinc-400" />
