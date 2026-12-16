@@ -1,4 +1,4 @@
-import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { authenticateRequest } from "../auth/authenticate";
 import { authorizeRequest } from "../auth/authorize";
 import { createAuditLog } from "../audit/logger";
@@ -14,6 +14,96 @@ async function verifyTenantAccess(request: FastifyRequest, userId: string) {
 }
 
 const uuidSchema = z.string().uuid();
+
+const CYCLE_ERROR = "A folder can't be moved into itself or one of its subfolders.";
+
+// The folder_parent_scope_check trigger raises SQLSTATE 23514 for cycles. Prisma wraps
+// driver errors at varying depths, so look for the code anywhere in the cause chain.
+function isCheckViolation(error: unknown, depth = 0): boolean {
+    if (!error || typeof error !== "object" || depth > 5) return false;
+    const record = error as Record<string, unknown>;
+    if (record.code === "23514" || record.originalCode === "23514") return true;
+    return ["cause", "meta", "driverAdapterError"].some((key) =>
+        isCheckViolation(record[key], depth + 1)
+    );
+}
+
+// A move runs under the same lock as folder deletion, so a folder can't be moved into a
+// subtree whose files a concurrent delete has already collected.
+async function moveFolder(
+    reply: FastifyReply,
+    input: {
+        orgId: string;
+        projectId: string;
+        folderId: string;
+        data: { name?: string; parentId?: string | null };
+        actor: { id: string; email: string };
+    }
+) {
+    const { orgId, projectId, folderId, data, actor } = input;
+
+    try {
+        const outcome = await prisma.$transaction(async (tx) => {
+            await tx.$executeRaw`SET LOCAL ROLE app_user;`;
+            await tx.$executeRaw`
+                SELECT set_config('app.current_tenant_id', ${orgId}, TRUE)
+            `;
+            await lockForProjectDeletion(tx, orgId, projectId);
+
+            const folder = await tx.folder.findFirst({
+                where: { id: folderId, projectId, organizationId: orgId },
+            });
+
+            if (!folder) {
+                return { status: 404 as const, body: { error: "Folder not found" } };
+            }
+
+            if (data.parentId) {
+                const parent = await tx.folder.findFirst({
+                    where: { id: data.parentId, projectId, organizationId: orgId },
+                    select: { id: true },
+                });
+
+                if (!parent) {
+                    return {
+                        status: 400 as const,
+                        body: { error: "Parent folder not found in this project" },
+                    };
+                }
+            }
+
+            const updated = await tx.folder.update({
+                where: { id: folderId },
+                data,
+            });
+
+            await createAuditLog(tx, {
+                organizationId: orgId,
+                actorId: actor.id,
+                actorSnapshot: { email: actor.email },
+                action: "FOLDER_UPDATED",
+                resourceType: "Folder",
+                resourceId: folderId,
+                metadata: {
+                    previousName: folder.name,
+                    newName: updated.name,
+                    previousParentId: folder.parentId,
+                    newParentId: updated.parentId,
+                    projectId,
+                },
+            });
+
+            return { status: 200 as const, body: { folder: updated } };
+        });
+
+        return reply.status(outcome.status).send(outcome.body);
+    } catch (error) {
+        if (isCheckViolation(error)) {
+            return reply.status(409).send({ error: CYCLE_ERROR });
+        }
+        throw error;
+    }
+}
 
 export async function folderRoutes(app: FastifyInstance) {
     // CREATE
@@ -316,6 +406,16 @@ export async function folderRoutes(app: FastifyInstance) {
 
         if (!result.success) {
             return reply.status(400).send({ error: "Invalid folder data" });
+        }
+
+        if (result.data.parentId !== undefined) {
+            return moveFolder(reply, {
+                orgId: access.orgId,
+                projectId,
+                folderId,
+                data: result.data,
+                actor: auth.user,
+            });
         }
 
         const folder = await access.tenantPrisma.folder.findFirst({

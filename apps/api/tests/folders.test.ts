@@ -470,3 +470,75 @@ describe("Folder listing and contents summary", () => {
         expect(res.status).toBe(404);
     });
 });
+
+describe("Folder move rules", () => {
+    let app: FastifyInstance;
+    let cookies: string[];
+    let orgId: string;
+    let projectId: string;
+
+    async function folder(name: string, parentId?: string) {
+        const res = await request(app.server)
+            .post(`/projects/${projectId}/folders`)
+            .set("Cookie", cookies)
+            .set("x-organization-id", orgId)
+            .send({ name, parentId });
+        return res.body.folder.id as string;
+    }
+
+    function move(id: string, parentId: string | null) {
+        return request(app.server)
+            .put(`/projects/${projectId}/folders/${id}`)
+            .set("Cookie", cookies)
+            .set("x-organization-id", orgId)
+            .send({ parentId });
+    }
+
+    beforeAll(async () => {
+        app = buildApp();
+        await app.ready();
+        const owner = await createTestUser(app, "folder-move-owner");
+        cookies = owner.cookies;
+        const org = await createTestOrg(app, cookies, "Folder Move Org");
+        orgId = org.organization.id;
+        const project = await request(app.server)
+            .post("/projects")
+            .set("Cookie", cookies)
+            .set("x-organization-id", orgId)
+            .send({ name: "Folder Move Project" });
+        projectId = project.body.project.id;
+    });
+
+    afterAll(async () => {
+        await app.close();
+    });
+
+    it("rejects moving a folder into its own child", async () => {
+        const a = await folder("Move A");
+        const b = await folder("Move B", a);
+
+        const res = await move(a, b);
+
+        expect(res.status).toBe(409);
+        expect(res.body.error).toBe("A folder can't be moved into itself or one of its subfolders.");
+    });
+
+    it("rejects moving a folder into itself", async () => {
+        const a = await folder("Self");
+
+        const res = await move(a, a);
+
+        expect(res.status).toBe(409);
+        expect(res.body.error).toBe("A folder can't be moved into itself or one of its subfolders.");
+    });
+
+    it("moves a folder under another folder", async () => {
+        const a = await folder("Target");
+        const b = await folder("Mover");
+
+        const res = await move(b, a);
+
+        expect(res.status).toBe(200);
+        expect(res.body.folder.parentId).toBe(a);
+    });
+});
