@@ -6,6 +6,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { useToast } from "@/components/ui/toast";
 import { formatBytes, relativeTime, sortEntries } from "@/lib/files";
 import { downloadFile, FileRowActions } from "./FileRowActions";
+import { FolderRowActions, NewFolderButton } from "./FolderActions";
 import { projectPath, type Crumb, type FileItem, type FolderItem } from "./types";
 
 export interface FileBrowserProps {
@@ -71,7 +72,9 @@ export function FileBrowser({ organizationId, projectId, folderId, trail, folder
             );
           })}
         </nav>
-        <div className="flex shrink-0 items-center gap-2" data-slot="file-toolbar" />
+        <div className="flex shrink-0 items-center gap-2">
+          <NewFolderButton organizationId={organizationId} projectId={projectId} parentId={folderId} />
+        </div>
       </div>
 
       {isEmpty ? (
@@ -104,7 +107,9 @@ export function FileBrowser({ organizationId, projectId, folderId, trail, folder
                   <td className="hidden px-4 py-2.5 text-muted-foreground sm:table-cell">
                     <Timestamp value={folder.createdAt} />
                   </td>
-                  <td className="px-2 py-1.5 text-right" data-slot="folder-actions" />
+                  <td className="px-2 py-1.5 text-right">
+                    <FolderRowActions organizationId={organizationId} projectId={projectId} folder={folder} />
+                  </td>
                 </tr>
               ))}
               {sortedFiles.map((file) => (
