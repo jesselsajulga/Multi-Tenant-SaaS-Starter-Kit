@@ -119,14 +119,22 @@ export function useUploads({ organizationId, projectId, folderId }: {
   const pump = useCallback(async () => {
     if (running.current) return;
     running.current = true;
-    // shortcut: one file at a time; raise concurrency to ~3 if users upload many small files.
-    for (;;) {
-      const next = itemsRef.current.find((item) => item.status === "queued");
-      if (!next) break;
-      update(next.id, { status: "uploading", progress: 0, error: undefined });
-      if ((await uploadOne(next)) === "done") batch.current.done++;
+    try {
+      // shortcut: one file at a time; raise concurrency to ~3 if users upload many small files.
+      for (;;) {
+        const next = itemsRef.current.find((item) => item.status === "queued");
+        if (!next) break;
+        update(next.id, { status: "uploading", progress: 0, error: undefined });
+        try {
+          if ((await uploadOne(next)) === "done") batch.current.done++;
+        } catch {
+          // Never leave the queue stuck on an unexpected error.
+          update(next.id, { status: "failed", error: "Upload failed. Retry to try again." });
+        }
+      }
+    } finally {
+      running.current = false;
     }
-    running.current = false;
 
     const { total, done } = batch.current;
     batch.current = { total: 0, done: 0 };

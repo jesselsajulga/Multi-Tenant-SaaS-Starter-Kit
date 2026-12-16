@@ -1,16 +1,22 @@
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
 
 export async function apiClient(path: string, options?: RequestInit) {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...options,
-    headers: {
-      // Only with a body: the API rejects an empty body labeled as JSON (e.g. DELETE).
-      ...(options?.body ? { "Content-Type": "application/json" } : {}),
-      ...options?.headers,
-    },
-    // We rely on the browser to send the 'session' cookie via credentials
-    credentials: "include",
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...options,
+      headers: {
+        // Only with a body: the API rejects an empty body labeled as JSON (e.g. DELETE).
+        ...(options?.body ? { "Content-Type": "application/json" } : {}),
+        ...options?.headers,
+      },
+      // We rely on the browser to send the 'session' cookie via credentials
+      credentials: "include",
+    });
+  } catch {
+    // Offline or unreachable API: callers handle { error } the same way as HTTP errors.
+    return { error: "Network error. Check your connection and try again.", status: 0 };
+  }
 
   if (!response.ok) {
     try {

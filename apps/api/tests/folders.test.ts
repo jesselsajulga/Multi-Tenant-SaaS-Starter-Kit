@@ -447,6 +447,29 @@ describe("Folder listing and contents summary", () => {
         expect(res.body).toEqual({ folderCount: 2, fileCount: 3 });
     });
 
+    it("all=true for another organization's project is 404", async () => {
+        const other = await createTestUser(app, "folder-all-other");
+        const otherOrg = await createTestOrg(app, other.cookies, "Other All Org");
+        const otherProject = await request(app.server)
+            .post("/projects")
+            .set("Cookie", other.cookies)
+            .set("x-organization-id", otherOrg.organization.id)
+            .send({ name: "Other All Project" });
+        await request(app.server)
+            .post(`/projects/${otherProject.body.project.id}/folders`)
+            .set("Cookie", other.cookies)
+            .set("x-organization-id", otherOrg.organization.id)
+            .send({ name: "Hidden" });
+
+        const res = await request(app.server)
+            .get(`/projects/${otherProject.body.project.id}/folders?all=true`)
+            .set("Cookie", cookies)
+            .set("x-organization-id", orgId);
+
+        expect(res.status).toBe(404);
+        expect(res.body.folders).toBeUndefined();
+    });
+
     it("summary of another organization's folder is 404", async () => {
         const other = await createTestUser(app, "folder-list-other");
         const otherOrg = await createTestOrg(app, other.cookies, "Other Folder Org");

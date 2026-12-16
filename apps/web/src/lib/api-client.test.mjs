@@ -25,3 +25,11 @@ test("sends a JSON content type when there is a body", async () => {
     await apiClient("/projects", { method: "POST", body: JSON.stringify({ name: "x" }) });
     assert.equal(new Headers(calls[0].init.headers).get("content-type"), "application/json");
 });
+
+test("returns an error instead of throwing when the network fails", async () => {
+    globalThis.fetch = async () => {
+        throw new TypeError("Failed to fetch");
+    };
+    const result = await apiClient("/projects/p/folders", { method: "POST", body: "{}" });
+    assert.equal(result.error, "Network error. Check your connection and try again.");
+});

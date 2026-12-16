@@ -34,12 +34,13 @@ const PageHeader = React.forwardRef<HTMLDivElement, PageHeaderProps>(
                   {item.href && !isLast ? (
                     <Link
                       href={item.href}
+                      title={item.label}
                       className="hover:text-zinc-900 transition-colors truncate max-w-[200px]"
                     >
                       {item.label}
                     </Link>
                   ) : (
-                    <span className={cn("truncate max-w-[200px]", isLast ? "font-medium text-zinc-900" : "")}>
+                    <span title={item.label} className={cn("truncate max-w-[200px]", isLast ? "font-medium text-zinc-900" : "")}>
                       {item.label}
                     </span>
                   )}
@@ -51,12 +52,12 @@ const PageHeader = React.forwardRef<HTMLDivElement, PageHeaderProps>(
 
         {/* Title, Description & Actions */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-col space-y-1">
-            <h1 className="text-2xl font-semibold text-zinc-950 tracking-tight">
+          <div className="flex min-w-0 flex-col space-y-1">
+            <h1 className="text-2xl font-semibold text-zinc-950 tracking-tight break-words">
               {title}
             </h1>
             {description && (
-              <p className="text-sm text-zinc-500">
+              <p className="text-sm text-zinc-500 break-words">
                 {description}
               </p>
             )}
