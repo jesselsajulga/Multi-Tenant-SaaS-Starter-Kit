@@ -156,26 +156,4 @@ describe('Invitation acceptance requires proof of email ownership', () => {
     expect(res.status).toBe(404);
     expect(await isMember(target.userId)).toBe(false);
   });
-
-  describe('simulated invitation email', () => {
-    const loggedTokenLink = (spy: ReturnType<typeof vi.spyOn>) =>
-      spy.mock.calls.some((call) => JSON.stringify(call).includes('invitations/accept?token='));
-
-    it('is not logged in production, where the link would expose the token', async () => {
-      const info = vi.spyOn(app.log, 'info');
-      vi.stubEnv('NODE_ENV', 'production');
-
-      await invite(`prod-invitee-${Date.now()}@example.com`);
-
-      expect(loggedTokenLink(info)).toBe(false);
-    });
-
-    it('is still logged in development', async () => {
-      const info = vi.spyOn(app.log, 'info');
-
-      await invite(`dev-invitee-${Date.now()}@example.com`);
-
-      expect(loggedTokenLink(info)).toBe(true);
-    });
-  });
 });

@@ -6,7 +6,10 @@ import { createInvitationSchema, processInvitationSchema, verifyInvitationQueryS
 import crypto from "crypto";
 import { createAuditLog } from "../audit/logger";
 import { createNotification } from "../notifications/service";
-import { tokenRouteRateLimit } from "../rate-limits";
+import { tokenRouteRateLimit, invitationEmailRateLimit } from "../rate-limits";
+import { sendEmail } from "../email/transport";
+import { invitationEmail } from "../email/invitation";
+import { safeErrorSummary } from "../storage/safe-error";
 
 // Sign-up never confirms an email address, so matching emails is not proof of
 // ownership. In-app invitation access (inbox, notifications, accept/decline by id)
@@ -17,6 +20,30 @@ async function hasVerifiedEmail(userId: string): Promise<boolean> {
   return (await prisma.identity.count({ where: { userId } })) > 0;
 }
 
+// Sent after the invitation is saved: a failure leaves it in place for a resend.
+// Logs never carry the link (it grants acceptance) or the address.
+async function emailInvitation(
+  app: FastifyInstance,
+  input: { to: string; workspaceName: string; inviterEmail: string; rawToken: string; expiresAt: Date }
+): Promise<boolean> {
+  const frontendUrl = process.env.FRONTEND_URL || "http://localhost:3000";
+  try {
+    await sendEmail({
+      to: input.to,
+      ...invitationEmail({
+        workspaceName: input.workspaceName,
+        inviterEmail: input.inviterEmail,
+        acceptUrl: `${frontendUrl}/invitations/accept?token=${input.rawToken}`,
+        expiresAt: input.expiresAt,
+      }),
+    });
+    return true;
+  } catch (err) {
+    app.log.error({ err: safeErrorSummary(err) }, "Invitation email failed");
+    return false;
+  }
+}
+
 const EMAIL_VERIFICATION_REQUIRED = {
   error: "Open the invitation link sent to your email to respond to this invitation.",
   code: "EMAIL_VERIFICATION_REQUIRED",
@@ -24,7 +51,7 @@ const EMAIL_VERIFICATION_REQUIRED = {
 
 export async function invitationRoutes(app: FastifyInstance) {
   // POST /organizations/:organizationId/invitations
-  app.post("/organizations/:organizationId/invitations", async (request, reply) => {
+  app.post("/organizations/:organizationId/invitations", { config: { rateLimit: invitationEmailRateLimit } }, async (request, reply) => {
     const auth = await authenticateRequest(request);
     if (!auth) {
       return reply.status(401).send({ error: "Unauthorized" });
@@ -118,19 +145,18 @@ export async function invitationRoutes(app: FastifyInstance) {
         return inv;
       });
 
-      // Simulated email for local development only: the link carries the raw token,
-      // which grants acceptance, so it must never reach production logs.
-      if (process.env.NODE_ENV !== "production") {
-        app.log.info({
-          msg: "Simulated Email: Organization Invitation",
-          to: email,
-          inviteUrl: `http://localhost:3000/invitations/accept?token=${rawToken}`
-        });
-      }
+      const emailSent = await emailInvitation(app, {
+        to: email,
+        workspaceName: org?.name || "a workspace",
+        inviterEmail: auth.user.email,
+        rawToken,
+        expiresAt,
+      });
 
       return reply.status(201).send({
-        message: "Invitation sent successfully",
-        invitationId: invitation.id
+        message: emailSent ? "Invitation sent successfully" : "Invitation created, but the email could not be sent",
+        invitationId: invitation.id,
+        emailSent
       });
     } catch (error: any) {
       // Handle the partial unique constraint P2002 explicitly
@@ -260,6 +286,80 @@ export async function invitationRoutes(app: FastifyInstance) {
       }
       throw err;
     }
+  });
+
+  // POST /organizations/:organizationId/invitations/:id/resend
+  // A new link and a fresh 7 days; the previous link stops working.
+  app.post("/organizations/:organizationId/invitations/:id/resend", { config: { rateLimit: invitationEmailRateLimit } }, async (request, reply) => {
+    const auth = await authenticateRequest(request);
+    if (!auth) {
+      return reply.status(401).send({ error: "Unauthorized" });
+    }
+
+    const { organizationId, id } = request.params as { organizationId: string; id: string };
+
+    const access = await authorizeOrganizationAccess(organizationId, auth.user.id, "OWNER");
+    if (access.error || !access.tenantPrisma) {
+      return reply.status(access.status).send({ error: access.error, code: access.code });
+    }
+
+    // RLS scopes this to the workspace: another workspace's invitation is not found.
+    const invitation = await access.tenantPrisma.organizationInvitation.findUnique({ where: { id } });
+    if (!invitation) {
+      return reply.status(404).send({ error: "Invitation not found" });
+    }
+
+    const org = await prisma.organization.findUnique({
+      where: { id: organizationId },
+      select: { name: true }
+    });
+
+    const rawToken = crypto.randomBytes(32).toString("hex");
+    const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
+    const expiresAt = new Date();
+    expiresAt.setDate(expiresAt.getDate() + 7);
+
+    try {
+      // One raw transaction with the tenant RLS context, so the new link and its audit entry
+      // commit together (tenantPrisma.$transaction would commit each write on its own).
+      await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SET LOCAL ROLE app_user`;
+        await tx.$executeRaw`SELECT set_config('app.current_tenant_id', ${organizationId}, TRUE)`;
+        // Conditional update: an invitation accepted or revoked meanwhile is left alone.
+        const result = await tx.organizationInvitation.updateMany({
+          where: { id, status: "PENDING" },
+          data: { tokenHash, expiresAt }
+        });
+        if (result.count === 0) {
+          throw new Error("ALREADY_PROCESSED");
+        }
+
+        await createAuditLog(tx, {
+          organizationId,
+          actorId: auth.user.id,
+          actorSnapshot: { email: auth.user.email },
+          action: "MEMBER_INVITATION_RESENT",
+          resourceType: "OrganizationInvitation",
+          resourceId: id,
+          metadata: { invitedEmail: invitation.email }
+        });
+      });
+    } catch (err: any) {
+      if (err.message === "ALREADY_PROCESSED") {
+        return reply.status(409).send({ error: "Only PENDING invitations can be resent" });
+      }
+      throw err;
+    }
+
+    const emailSent = await emailInvitation(app, {
+      to: invitation.email,
+      workspaceName: org?.name || "a workspace",
+      inviterEmail: auth.user.email,
+      rawToken,
+      expiresAt,
+    });
+
+    return reply.status(200).send({ message: emailSent ? "Invitation resent" : "New link created, but the email could not be sent", emailSent });
   });
 
   // GET /invitations/received (Recipient inbox query, user-scoped RLS)
