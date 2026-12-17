@@ -9,10 +9,15 @@ function createTransporter(): Transporter {
     return nodemailer.createTransport({ jsonTransport: true });
   }
   const user = process.env.SMTP_USER;
+  const secure = process.env.SMTP_SECURE === "true";
+  // A server off this machine must use TLS (STARTTLS when not `secure`): no plaintext fallback
+  // for credentials and accept links. Mailpit on loopback has no TLS and nothing leaves the host.
+  const loopback = !host || host === "localhost" || host === "127.0.0.1";
   return nodemailer.createTransport({
     host: host || "localhost",
     port: Number(process.env.SMTP_PORT) || (host ? 587 : 1025),
-    secure: process.env.SMTP_SECURE === "true",
+    secure,
+    requireTLS: !secure && !loopback,
     auth: user ? { user, pass: process.env.SMTP_PASS } : undefined,
     // Bounded, so a slow mail server cannot hold a request open.
     connectionTimeout: 10_000,

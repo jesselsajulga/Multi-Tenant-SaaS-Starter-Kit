@@ -51,3 +51,45 @@ describe('email configuration', () => {
     expect(() => assertEmailConfigured()).not.toThrow();
   });
 });
+
+describe('SMTP transport', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.doUnmock('nodemailer');
+    vi.resetModules();
+  });
+
+  // The options the transport is created with, for the current environment.
+  async function transportOptions(): Promise<Record<string, unknown>> {
+    vi.resetModules();
+    const createTransport = vi.fn(() => ({ sendMail: vi.fn(async () => ({})) }));
+    vi.doMock('nodemailer', () => ({ default: { createTransport } }));
+    const { sendEmail } = await import('../src/email/transport');
+    await sendEmail({ to: 'a@example.com', subject: 's', text: 't', html: 'h' });
+    return createTransport.mock.calls[0][0] as Record<string, unknown>;
+  }
+
+  it('a real mail server must use TLS: no plaintext fallback', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubEnv('SMTP_HOST', 'smtp.example.com');
+    vi.stubEnv('SMTP_PORT', '587');
+    const options = await transportOptions();
+    expect(options.requireTLS).toBe(true);
+  });
+
+  it('local Mailpit (no SMTP_HOST in development) does not require TLS', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubEnv('SMTP_HOST', '');
+    const options = await transportOptions();
+    expect(options.host).toBe('localhost');
+    expect(options.requireTLS).toBeFalsy();
+  });
+
+  it('Mailpit named explicitly on this machine (browser tests) does not require TLS', async () => {
+    vi.stubEnv('NODE_ENV', 'test');
+    vi.stubEnv('SMTP_HOST', 'localhost');
+    vi.stubEnv('SMTP_PORT', '1025');
+    const options = await transportOptions();
+    expect(options.requireTLS).toBeFalsy();
+  });
+});
