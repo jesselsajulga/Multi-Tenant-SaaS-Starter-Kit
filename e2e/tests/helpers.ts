@@ -45,7 +45,8 @@ export async function createWorkspace(page: Page, name: string): Promise<string>
 
 export async function createProject(page: Page, orgId: string, name: string): Promise<string> {
   await page.goto(`/organizations/${orgId}/projects`);
-  await page.getByRole("button", { name: "New Project" }).click();
+  // An empty projects page shows the button twice (header and empty state); both open the dialog.
+  await page.getByRole("button", { name: "New Project" }).first().click();
   await page.getByLabel("Project Name").fill(name);
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await page.getByRole("link", { name }).first().click();
