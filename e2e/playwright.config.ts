@@ -34,6 +34,9 @@ export default defineConfig({
         S3_BUCKET: E2E_BUCKET,
         FRONTEND_URL: WEB_URL,
         STORAGE_CLEANUP_WORKER_ENABLED: "false",
+        // Mailpit (docker-compose.yml): the email test reads invitations from it.
+        SMTP_HOST: "localhost",
+        SMTP_PORT: "1025",
         // The switch the API tests use: rate limits off, since every test signs up new users.
         NODE_ENV: "test",
       } as Record<string, string>,

@@ -25,6 +25,15 @@ services:
     volumes:
       - minio_data:/data
 
+  # Local mail catcher: the API sends here in development (SMTP 1025); read mail at
+  # http://localhost:8025. Nothing is delivered outside this container.
+  mailpit:
+    restart: unless-stopped
+    image: docker.io/axllent/mailpit:v1.35.1
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+
 volumes:
   postgres_data:
   minio_data:

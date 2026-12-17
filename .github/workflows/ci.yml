@@ -208,6 +208,16 @@ jobs:
         docker logs silo
         exit 1
 
+    - name: Start Mailpit (invitation emails)
+      run: |
+        docker run -d --name mailpit -p 1025:1025 -p 8025:8025 docker.io/axllent/mailpit:v1.35.1
+        for i in $(seq 1 30); do
+          curl -sf http://localhost:8025/api/v1/info > /dev/null && exit 0
+          sleep 1
+        done
+        docker logs mailpit
+        exit 1
+
     - name: Mark the e2e database and create app_user
       run: |
         PGPASSWORD=rootpassword psql -v ON_ERROR_STOP=1 -h localhost -U root -d saas_e2e \
