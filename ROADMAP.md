@@ -26,8 +26,8 @@ Last updated 2026-12-17. Reviewed 2026-12-16 against the code, 54 commits (2026-
 **Rules of the road:** tests never run against the dev database unguarded (see CLAUDE.md);
 security fixes come before features that build on them; one phase at a time.
 
-**You are here:** Phases 8 and 9 done locally (11 browser tests); running them in CI is left →
-next: Phase 9 CI, or Phase 5 (real emails).
+**You are here:** Phases 8 and 9 done; 13 browser tests run in CI on every pull request →
+next: Phase 5 (real emails).
 
 ---
 
@@ -53,9 +53,11 @@ passes and the privilege migration. One accident loses it.
 - [x] PostgreSQL 15 + Prisma 7 (`adapter-pg`), Docker Compose for local services
 - [x] CI: installs, migrates a fresh DB with `app_user`, builds both apps, runs API tests
 - [x] Seed script for test accounts
-- [ ] CI: lint and test the web app (the redirect test only runs via `node --test` locally)
+- [x] CI: lint and test the web app: lint blocks on errors (all 50 cleared), `src/lib/*.test.mjs` run
+- [ ] Regenerate the app lockfiles: CI's newer npm finds `@emnapi/*` missing from
+      `apps/api/package-lock.json`, so `npm ci` fails there; CI uses `npm install` for now
 - [ ] CI: build the Dockerfiles (they exist but nothing builds or runs them)
-- [ ] Align Node versions (CI 22.x, local 24)
+- [x] Align Node versions: CI on Node 24, like local
 
 ## Phase 2 — Identity and sessions
 
@@ -156,7 +158,7 @@ passes and the privilege migration. One accident loses it.
       invite + accept by link and wrong account refused (`invitations.spec.ts`), project files
 - [x] Tenant isolation in the browser: user B opening A's workspace, project or folder URL is sent to
       the picker and sees none of A's names (`isolation.spec.ts`)
-- [ ] Run in CI (needs Postgres and Silo services in the workflow)
+- [x] Run in CI: `e2e` job with its own Postgres service (`saas_e2e`, marked) and a throwaway Silo
 - [x] Project page no longer throws "Failed to load files/project" when a non-member opens it: the
       project layout treats 403 like not found and the page renders nothing (the isolation test's
       server log went from 8 error lines to 0)
