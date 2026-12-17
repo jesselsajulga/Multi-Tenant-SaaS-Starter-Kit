@@ -12,6 +12,8 @@ const API_URL = "http://localhost:4100";
 
 export default defineConfig({
   testDir: "tests",
+  // The web server is `next dev`: the first visit to each page compiles it, which can take seconds.
+  expect: { timeout: 15_000 },
   use: { baseURL: WEB_URL, trace: "retain-on-failure" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: [

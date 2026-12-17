@@ -26,7 +26,7 @@ export function UserMenu({ session }: { session: SessionData }) {
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="outline-none rounded-full focus-visible:ring-2 focus-visible:ring-zinc-950 focus-visible:ring-offset-2">
+      <DropdownMenuTrigger aria-label="Account menu" className="outline-none rounded-full focus-visible:ring-2 focus-visible:ring-zinc-950 focus-visible:ring-offset-2">
         <Avatar className="h-8 w-8 cursor-pointer hover:opacity-80 transition-opacity">
           <AvatarFallback className="bg-zinc-200 text-sm font-medium text-zinc-700">
             {initial}

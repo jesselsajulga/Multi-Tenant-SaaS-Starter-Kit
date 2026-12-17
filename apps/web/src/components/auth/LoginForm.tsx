@@ -64,8 +64,9 @@ export function LoginForm() {
         </Alert>
       )}
       <div>
-        <label className="block text-sm font-medium text-zinc-700">Email</label>
+        <label htmlFor="login-email" className="block text-sm font-medium text-zinc-700">Email</label>
         <Input
+          id="login-email"
           type="email"
           required
           value={email}
@@ -74,8 +75,9 @@ export function LoginForm() {
         />
       </div>
       <div>
-        <label className="block text-sm font-medium text-zinc-700">Password</label>
+        <label htmlFor="login-password" className="block text-sm font-medium text-zinc-700">Password</label>
         <Input
+          id="login-password"
           type="password"
           required
           value={password}
