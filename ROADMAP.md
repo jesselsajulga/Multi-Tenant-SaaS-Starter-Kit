@@ -83,8 +83,8 @@ passes and the privilege migration. One accident loses it.
 - [x] Least-privilege `app_user` grants, column-restricted `User` / `Organization`, regression test
 - [x] Workspace create, switch, update, multi-phase deletion with Stripe cancel and cascade
 - [x] Cross-tenant tests (tenancy, security, inbox RLS suites)
-- [~] Atomic tenant writes: files and project deletion are atomic; invitation, folder and project
-      create/update still use the non-atomic `tenantPrisma.$transaction`
+- [~] Atomic tenant writes: files, project deletion and invitation resend are atomic; invitation
+      create/revoke and folder and project create/update still use the non-atomic `tenantPrisma.$transaction`
 - [ ] API connects as a non-superuser login role (today `RESET ROLE` escapes `app_user`)
 - [ ] Separate scoped role for privileged paths (auth, webhooks, deletion) and the worker
 
@@ -111,6 +111,12 @@ passes and the privilege migration. One accident loses it.
       (`members/routes.ts`): send a real email or drop the log
 - [ ] Remove unused `InvitationsInboxClient` and `getReceivedInvitations` (`/invitations` redirects
       to `/notifications`)
+- [ ] Review follow-ups (deferred): an old link can still be accepted at the instant of a resend;
+      production does not validate `EMAIL_FROM`; send/resend rate limits are per IP, not per user;
+      every row's Resend button has the same accessible name; `e2e/README.md` does not mention
+      Mailpit; a slow mail-server DNS lookup can hold a request up to 30 s
+- [ ] Decide: owner-chosen workspace names appear in the email (escaped), so an owner could write
+      misleading text there
 
 ## Phase 6 — Audit, flags, billing
 
@@ -176,7 +182,8 @@ passes and the privilege migration. One accident loses it.
 
 - [~] Team page, settings, notifications exist; review against the new invitation rules
 - [ ] Profile and account settings; password change; account deletion
-- [ ] Member and invitation management polish (resend, pending list, errors)
+- [~] Member and invitation management polish: resend and expired labels done (Phase 5); pending
+      list and error review left
 - [ ] Remove dev leftovers: `/test-modal` page, ad-hoc `test-*.ts`, `clear.ts`, `verify-*` scripts
       (keep only what is documented)
 
