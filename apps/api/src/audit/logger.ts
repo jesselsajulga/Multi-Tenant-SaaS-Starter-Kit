@@ -1,11 +1,3 @@
-import { Prisma } from "../generated/prisma/client";
-import type { prisma as rootPrisma } from "../db";
-
-type TransactionClient = Omit<
-  typeof rootPrisma,
-  "$connect" | "$disconnect" | "$on" | "$transaction" | "$use" | "$extends"
->;
-
 export type AuditEventInput = {
   organizationId: string;
   action: string;

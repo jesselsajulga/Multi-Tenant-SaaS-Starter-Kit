@@ -1,0 +1,14 @@
+{
+  "version": 1.1,
+  "atDirectives": [
+    { "name": "@theme", "description": "Tailwind 4: define design tokens as CSS variables." },
+    { "name": "@utility", "description": "Tailwind 4: add a custom utility." },
+    { "name": "@variant", "description": "Tailwind 4: apply a variant inside CSS." },
+    { "name": "@custom-variant", "description": "Tailwind 4: add a custom variant." },
+    { "name": "@source", "description": "Tailwind 4: add a source path to scan for classes." },
+    { "name": "@apply", "description": "Tailwind: inline utility classes." },
+    { "name": "@reference", "description": "Tailwind 4: import for reference without emitting CSS." },
+    { "name": "@plugin", "description": "Tailwind 4: load a plugin." },
+    { "name": "@config", "description": "Tailwind 4: load a legacy JS config." }
+  ]
+}

@@ -3,9 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Clock, XCircle, MailCheck } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
@@ -29,7 +27,6 @@ interface InvitationsListProps {
 
 export function InvitationsList({ organizationId, invitations, isOwner }: InvitationsListProps) {
   const router = useRouter();
-  const [pageError, setPageError] = useState<string | null>(null);
 
   // State for destructive revocation confirmation dialog
   const [confirmInvitation, setConfirmInvitation] = useState<{ id: string; email: string } | null>(null);
@@ -115,14 +112,6 @@ export function InvitationsList({ organizationId, invitations, isOwner }: Invita
           </p>
         </CardHeader>
         
-        {pageError && (
-          <div className="p-4 border-b border-red-100 bg-red-50">
-            <Alert variant="destructive" className="border-0 bg-transparent p-0">
-              <AlertDescription className="text-xs text-red-700">{pageError}</AlertDescription>
-            </Alert>
-          </div>
-        )}
-
         <CardContent className="p-0">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">

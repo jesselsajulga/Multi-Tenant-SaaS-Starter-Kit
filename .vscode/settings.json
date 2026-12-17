@@ -1,0 +1,4 @@
+{
+  // Teach VS Code's CSS checker Tailwind 4's at-rules (@theme etc.) so it stops warning on them.
+  "css.customData": [".vscode/tailwind.css-data.json"]
+}

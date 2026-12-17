@@ -5,7 +5,7 @@ import { requireSession } from "@/lib/auth";
 import { UserMenu } from "@/components/shell/UserMenu";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { NotificationHistoryClient } from "./NotificationHistoryClient";
-import { getNotifications, type NotificationsResponse } from "@/lib/notifications";
+import { type NotificationsResponse } from "@/lib/notifications";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
 

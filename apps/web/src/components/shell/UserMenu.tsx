@@ -21,6 +21,8 @@ export function UserMenu({ session }: { session: SessionData }) {
       method: "POST",
       credentials: "include" 
     });
+    // A full page load, not router.push: it drops the signed-out user's cached pages.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     window.location.href = "/login";
   };
 

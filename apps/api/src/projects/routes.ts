@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { authenticateRequest } from "../auth/authenticate";
 import { createProjectSchema, updateProjectSchema } from "./schema";
-import { prisma, getTenantPrisma } from "../db";
+import { prisma } from "../db";
 import { createAuditLog } from "../audit/logger";
 import { authorizeRequest, type Role } from "../auth/authorize";
 import { storageBucket } from "../storage/client";

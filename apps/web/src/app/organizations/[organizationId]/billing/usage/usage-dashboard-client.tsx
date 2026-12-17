@@ -2,7 +2,7 @@
 
 import { useState, useMemo } from "react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
-import { Activity, HardDrive, Cpu, FileBox, Calendar, type LucideIcon } from "lucide-react";
+import { Activity, HardDrive, Cpu, FileBox, type LucideIcon } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -39,7 +39,7 @@ export function UsageDashboardClient({
 }) {
   const [selectedMetric, setSelectedMetric] = useState<string>("ALL");
 
-  const { totals, history, period } = initialData;
+  const { totals, history } = initialData;
   const hasUsage = totals.length > 0;
 
   // Process history for chart

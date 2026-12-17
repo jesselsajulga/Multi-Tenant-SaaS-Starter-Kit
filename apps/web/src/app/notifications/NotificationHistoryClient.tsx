@@ -8,7 +8,6 @@ import {
   CheckCheck,
   Building2,
   Clock,
-  User,
   AlertCircle,
 } from "lucide-react";
 import {
