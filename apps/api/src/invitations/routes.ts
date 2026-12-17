@@ -209,6 +209,8 @@ export async function invitationRoutes(app: FastifyInstance) {
       where: { email: invitation.email },
       select: { id: true }
     });
+    // Same rule as on invite: only a verified email learns about the invitation in-app.
+    const notifyRecipient = targetUser ? await hasVerifiedEmail(targetUser.id) : false;
 
     try {
       const updated = await access.tenantPrisma.$transaction(async (tx) => {
@@ -238,8 +240,7 @@ export async function invitationRoutes(app: FastifyInstance) {
           data: { readAt: new Date() }
         });
 
-        // Dispatch revocation notification to recipient if they are a registered user
-        if (targetUser) {
+        if (targetUser && notifyRecipient) {
           await createNotification(prisma, {
             userId: targetUser.id,
             type: "WORKSPACE_INVITATION_REVOKED",

@@ -120,6 +120,31 @@ describe('Invitation acceptance requires proof of email ownership', () => {
     expect(await isMember(recipient.userId)).toBe(true);
   });
 
+  const revoke = (inviteId: string) =>
+    request(app.server).delete(`/organizations/${orgId}/invitations/${inviteId}`).set('Cookie', owner.cookies);
+
+  it('revoking does not notify an unverified account with the invited email', async () => {
+    const squatter = await createTestUser(app, 'revoke-squatter');
+    const inviteId = await invite(squatter.email);
+
+    expect((await revoke(inviteId)).status).toBe(200);
+
+    expect(await prisma.notification.count({ where: { userId: squatter.userId } })).toBe(0);
+  });
+
+  it('revoking notifies a verified account', async () => {
+    const recipient = await createTestUser(app, 'revoke-verified');
+    await markEmailVerified(recipient.userId);
+    const inviteId = await invite(recipient.email);
+
+    expect((await revoke(inviteId)).status).toBe(200);
+
+    const revoked = await prisma.notification.count({
+      where: { userId: recipient.userId, invitationId: inviteId, type: 'WORKSPACE_INVITATION_REVOKED' },
+    });
+    expect(revoked).toBe(1);
+  });
+
   it('the direct member-add endpoint no longer exists', async () => {
     const target = await createTestUser(app, 'direct-add-target');
 
