@@ -58,10 +58,10 @@ jobs:
     - name: Checkout repository
       uses: actions/checkout@v4
 
-    - name: Use Node.js 22.x
+    - name: Use Node.js 24.x
       uses: actions/setup-node@v4
       with:
-        node-version: 22
+        node-version: 24
         cache: 'npm'
         cache-dependency-path: |
           apps/api/package-lock.json
@@ -121,8 +121,127 @@ jobs:
       working-directory: ./apps/web
       run: npm run build
 
+    - name: Lint Web (errors fail the build)
+      working-directory: ./apps/web
+      run: npm run lint
+
+    - name: Web unit tests
+      working-directory: ./apps/web
+      run: node --test src/lib/*.test.mjs
+
     - name: Run API Tests (Vitest + Supertest)
       working-directory: ./apps/api
       env:
         STORAGE_CLEANUP_TEST_DATABASE_URL: "postgresql://root:rootpassword@localhost:5432/saas_storage_it?schema=public"
       run: npm test
+
+  # Browser tests against their own throwaway Postgres and Silo. e2e/scripts/guard.mjs runs
+  # before the test API starts and refuses any database without the e2e marker.
+  e2e:
+    name: Browser tests (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: root
+          POSTGRES_PASSWORD: rootpassword
+          POSTGRES_DB: saas_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: "postgresql://root:rootpassword@localhost:5432/saas_e2e?schema=public"
+      E2E_DATABASE_URL: "postgresql://root:rootpassword@localhost:5432/saas_e2e?schema=public"
+      STRIPE_SECRET_KEY: "sk_test_fake_key_for_ci"
+      STRIPE_WEBHOOK_SECRET: "whsec_fake_key_for_ci"
+      GOOGLE_CLIENT_ID: "fake-client-id"
+      GOOGLE_CLIENT_SECRET: "fake-client-secret"
+      # Throwaway Silo started below. The browser uploads to presigned URLs for this endpoint,
+      # so it must be reachable from the runner itself. The bucket comes from the Playwright config.
+      S3_ENDPOINT: "http://localhost:9000"
+      S3_REGION: "us-east-1"
+      S3_ACCESS_KEY: "ci-e2e-access"
+      S3_SECRET_KEY: "ci-e2e-secret-key"
+      S3_FORCE_PATH_STYLE: "true"
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Use Node.js 24.x
+      uses: actions/setup-node@v4
+      with:
+        node-version: 24
+        cache: 'npm'
+        cache-dependency-path: |
+          apps/api/package-lock.json
+          apps/web/package-lock.json
+          e2e/package-lock.json
+
+    - name: Install dependencies
+      run: |
+        npm ci --prefix apps/api
+        npm ci --prefix apps/web
+        npm ci --prefix e2e
+
+    - name: Start Silo (S3) for the browser tests
+      run: |
+        docker run -d --name silo -p 9000:9000 \
+          -e MINIO_ROOT_USER="$S3_ACCESS_KEY" \
+          -e MINIO_ROOT_PASSWORD="$S3_SECRET_KEY" \
+          -e MINIO_API_CORS_ALLOW_ORIGIN="http://localhost:3100" \
+          docker.io/pgsty/silo:RELEASE.2026-12-07T07-00-00Z server /data
+        for i in $(seq 1 30); do
+          curl -sf http://localhost:9000/minio/health/live && exit 0
+          sleep 2
+        done
+        docker logs silo
+        exit 1
+
+    - name: Mark the e2e database and create app_user
+      run: |
+        PGPASSWORD=rootpassword psql -v ON_ERROR_STOP=1 -h localhost -U root -d saas_e2e \
+          -c "COMMENT ON DATABASE saas_e2e IS 'e2e-browser-test'" \
+          -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'app_user') THEN CREATE ROLE app_user WITH NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOLOGIN; END IF; END \$\$;"
+
+    - name: Generate Prisma Client & Deploy Migrations
+      working-directory: ./apps/api
+      run: |
+        npx prisma generate
+        npx prisma migrate deploy
+
+    - name: Cache Playwright browsers
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ hashFiles('e2e/package-lock.json') }}
+
+    - name: Install Playwright Chromium
+      working-directory: ./e2e
+      run: npx playwright install --with-deps chromium
+
+    - name: Guard tests
+      working-directory: ./e2e
+      run: npm run test:guard
+
+    - name: Browser tests
+      working-directory: ./e2e
+      run: npm test
+
+    - name: Upload Playwright report
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: playwright-report
+        path: |
+          e2e/playwright-report
+          e2e/test-results
+        retention-days: 7
