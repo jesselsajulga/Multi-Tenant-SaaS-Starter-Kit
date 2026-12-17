@@ -6,6 +6,7 @@ import { prisma } from "../db";
 import { stripe } from "../stripe/client";
 import { getOrganizationUsage } from "./usage-read";
 import { safeErrorSummary } from "../storage/safe-error";
+import { billingPageUrl } from "./urls";
 
 export async function billingRoutes(app: FastifyInstance) {
   app.post("/organizations/:organizationId/billing/checkout", async (request, reply) => {
@@ -90,8 +91,8 @@ export async function billingRoutes(app: FastifyInstance) {
           { price: priceId, quantity: 1 }
         ],
         mode: "subscription",
-        success_url: process.env.FRONTEND_URL ? `${process.env.FRONTEND_URL}/billing?success=true` : "http://localhost:5173/billing?success=true",
-        cancel_url: process.env.FRONTEND_URL ? `${process.env.FRONTEND_URL}/billing?canceled=true` : "http://localhost:5173/billing?canceled=true",
+        success_url: billingPageUrl(organizationId, "?success=true"),
+        cancel_url: billingPageUrl(organizationId, "?canceled=true"),
         client_reference_id: organizationId,
       });
 
@@ -131,7 +132,7 @@ export async function billingRoutes(app: FastifyInstance) {
     try {
       const session = await stripe.billingPortal.sessions.create({
         customer: customerId,
-        return_url: process.env.FRONTEND_URL ? `${process.env.FRONTEND_URL}/billing` : "http://localhost:5173/billing",
+        return_url: billingPageUrl(organizationId),
       });
 
       return reply.status(200).send({ url: session.url });
