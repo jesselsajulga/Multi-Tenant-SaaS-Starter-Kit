@@ -55,6 +55,12 @@ export async function createProject(page: Page, orgId: string, name: string): Pr
   return page.url().match(new RegExp(`/projects/(${UUID})`))![1];
 }
 
+// The workspace picker has finished loading, so an absence check after this means something.
+export async function expectPickerLoaded(page: Page): Promise<void> {
+  await expect(page).toHaveURL(/\/organizations(\?.*)?$/);
+  await expect(page.getByRole("button", { name: /Create (a )?Workspace/ }).first()).toBeVisible();
+}
+
 type SignedIn = { page: Page; email: string };
 
 // The owner invites the member, who accepts through the invitation link.

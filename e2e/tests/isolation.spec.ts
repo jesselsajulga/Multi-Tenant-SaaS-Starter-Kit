@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { newUser, createWorkspace, createProject } from "./helpers";
+import { newUser, createWorkspace, createProject, expectPickerLoaded } from "./helpers";
 
 test("user B cannot reach user A's workspace, project or folder", async ({ browser }) => {
   const a = await newUser(browser, "iso-a");
@@ -21,7 +21,7 @@ test("user B cannot reach user A's workspace, project or folder", async ({ brows
   for (const url of [`/organizations/${orgId}/dashboard`, projectUrl, folderUrl]) {
     await b.page.goto(url);
     // No access sends B back to the workspace picker.
-    await expect(b.page).toHaveURL(/\/organizations(\?.*)?$/);
+    await expectPickerLoaded(b.page);
     for (const name of [workspace, project, folder]) {
       await expect(b.page.getByText(name)).toHaveCount(0);
     }

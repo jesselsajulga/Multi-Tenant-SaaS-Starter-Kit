@@ -25,7 +25,7 @@ export async function createInvitation(input: {
 }): Promise<string> {
   const token = crypto.randomBytes(32).toString("hex");
   const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
-  await withTestDatabase((client) =>
+  const result = await withTestDatabase((client) =>
     client.query(
       `INSERT INTO "OrganizationInvitation"
          (id, "organizationId", email, "inviterId", "tokenHash", role, status, "expiresAt", "updatedAt")
@@ -35,5 +35,6 @@ export async function createInvitation(input: {
       [input.organizationId, input.email, tokenHash, input.inviterEmail]
     )
   );
+  if (result.rowCount !== 1) throw new Error(`invitation insert matched no inviter (${input.inviterEmail})`);
   return token;
 }

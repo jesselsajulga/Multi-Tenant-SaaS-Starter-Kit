@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { newUser, createWorkspace } from "./helpers";
+import { newUser, createWorkspace, expectPickerLoaded } from "./helpers";
 import { createInvitation } from "./db";
 
 test("owner invites, invitee accepts through the link", async ({ browser }) => {
@@ -31,5 +31,16 @@ test("a different account cannot use the link", async ({ browser }) => {
 
   await expect(intruder.page.getByText("Invitation email does not match authenticated user")).toBeVisible();
   await intruder.page.goto("/organizations");
-  await expect(intruder.page.getByText(workspace)).toBeHidden();
+  await expectPickerLoaded(intruder.page);
+  await expect(intruder.page.getByText(workspace)).toHaveCount(0);
+});
+
+test("createInvitation refuses an inviter that does not exist", async () => {
+  await expect(
+    createInvitation({
+      organizationId: "00000000-0000-0000-0000-000000000000",
+      email: "nobody@example.com",
+      inviterEmail: "no-such-inviter@example.com",
+    })
+  ).rejects.toThrow("matched no inviter");
 });
