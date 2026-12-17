@@ -2,8 +2,7 @@
 
 import React, { useState } from "react";
 import { apiClient } from "@/lib/api-client";
-import { ChevronDown, ChevronRight, ActivitySquare, ListFilter } from "lucide-react";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { ChevronDown, ChevronRight, ActivitySquare } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
@@ -14,7 +13,7 @@ type AuditLog = {
   action: string;
   resourceType: string;
   resourceId: string;
-  metadata: any | null;
+  metadata: Record<string, unknown> | null;
   createdAt: string;
 };
 

@@ -41,34 +41,38 @@ export const ssoRoutes: FastifyPluginAsync = async (app) => {
   }>("/auth/sso/:provider/callback", async (request, reply) => {
     const { provider } = request.params;
     const { code, state, error } = request.query;
+    const frontendUrl = process.env.FRONTEND_URL || "http://localhost:3000";
+    // Failures go back to the login page with a fixed code it knows how to explain.
+    const toLogin = (reason: "sso_cancelled" | "sso_failed" | "account_exists_requires_linking" | "email_not_verified") =>
+      reply.redirect(`${frontendUrl}/login?error=${reason}`);
 
     if (error) {
-      return reply.status(400).send({ error });
+      return toLogin("sso_cancelled");
     }
 
     if (!code || !state) {
-      return reply.status(400).send({ error: "Missing code or state" });
+      return toLogin("sso_failed");
     }
 
     const ssoProvider = getSsoProvider(provider);
     if (!ssoProvider) {
-      return reply.status(404).send({ error: "Provider not supported" });
+      return toLogin("sso_failed");
     }
 
     const ssoStateCookie = request.cookies.sso_state;
     if (!ssoStateCookie) {
-      return reply.status(400).send({ error: "Missing or expired SSO state" });
+      return toLogin("sso_failed");
     }
 
     let parsedState: { state: string; pkceVerifier: string; provider: string };
     try {
       parsedState = JSON.parse(ssoStateCookie);
     } catch (err) {
-      return reply.status(400).send({ error: "Invalid SSO state format" });
+      return toLogin("sso_failed");
     }
 
     if (parsedState.state !== state || parsedState.provider !== provider) {
-      return reply.status(400).send({ error: "State mismatch / CSRF detected" });
+      return toLogin("sso_failed");
     }
 
     // Clear the state cookie after successful validation
@@ -86,19 +90,17 @@ export const ssoRoutes: FastifyPluginAsync = async (app) => {
       setSessionCookie(reply, token);
 
       // Redirect back to the frontend application
-      const frontendUrl = process.env.FRONTEND_URL || "http://localhost:3000";
       return reply.redirect(`${frontendUrl}/organizations`);
     } catch (err: any) {
-      const frontendUrl = process.env.FRONTEND_URL || "http://localhost:3000";
       if (err.message === "ACCOUNT_EXISTS_REQUIRES_LINKING") {
-        return reply.redirect(`${frontendUrl}/login?error=account_exists_requires_linking`);
+        return toLogin("account_exists_requires_linking");
       }
       if (err.message === "EMAIL_NOT_VERIFIED") {
-        return reply.redirect(`${frontendUrl}/login?error=email_not_verified`);
+        return toLogin("email_not_verified");
       }
       // Provider errors can carry codes and tokens: log only the sanitized summary.
       app.log.error({ err: safeErrorSummary(err) }, "SSO exchange failed");
-      return reply.status(500).send({ error: "SSO Exchange Failed" });
+      return toLogin("sso_failed");
     }
   });
 };

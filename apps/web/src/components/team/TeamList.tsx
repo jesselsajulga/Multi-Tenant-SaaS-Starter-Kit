@@ -7,8 +7,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Search, ShieldAlert, UserMinus } from "lucide-react";
+import { Search, UserMinus } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
 export interface MemberData {
@@ -31,7 +30,6 @@ interface TeamListProps {
 export function TeamList({ organizationId, organizationName = "this workspace", members, isOwner }: TeamListProps) {
   const router = useRouter();
   const [search, setSearch] = useState("");
-  const [pageError, setPageError] = useState<string | null>(null);
 
   // State for destructive removal confirmation dialog
   const [confirmMember, setConfirmMember] = useState<{ userId: string; email: string } | null>(null);
@@ -91,9 +89,9 @@ export function TeamList({ organizationId, organizationName = "this workspace", 
         setConfirmMember(null);
         setIsRemoveSuccess(false);
       }, 2000);
-    } catch (err: any) {
+    } catch (err) {
       // Keep modal open and display actionable error for retry
-      setDialogError(err.message || "Unable to remove this member. Please try again.");
+      setDialogError((err as Error).message || "Unable to remove this member. Please try again.");
     } finally {
       setIsRemoving(false);
     }
@@ -122,15 +120,6 @@ export function TeamList({ organizationId, organizationName = "this workspace", 
           </div>
         </CardHeader>
         
-        {pageError && (
-          <div className="p-4 border-b border-red-100 bg-red-50">
-            <Alert variant="destructive" className="border-0 bg-transparent p-0">
-              <ShieldAlert className="w-4 h-4 text-red-600" />
-              <AlertDescription className="text-xs text-red-700">{pageError}</AlertDescription>
-            </Alert>
-          </div>
-        )}
-
         <CardContent className="p-0">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
@@ -204,7 +193,7 @@ export function TeamList({ organizationId, organizationName = "this workspace", 
                 {filteredMembers.length === 0 && (
                   <tr>
                     <td colSpan={isOwner ? 5 : 4} className="px-5 py-8 text-center text-xs text-zinc-500">
-                      No members matching "{search}"
+                      No members matching &quot;{search}&quot;
                     </td>
                   </tr>
                 )}

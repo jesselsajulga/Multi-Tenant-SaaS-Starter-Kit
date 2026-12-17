@@ -70,7 +70,7 @@ export function InviteMemberModal({ organizationId }: InviteMemberModalProps) {
 
       const [res] = await Promise.all([fetchPromise, minDelay]);
 
-      let data: any = {};
+      let data: { error?: string } = {};
       try {
         data = await res.json();
       } catch {
@@ -89,8 +89,8 @@ export function InviteMemberModal({ organizationId }: InviteMemberModalProps) {
         setIsOpen(false);
         resetForm();
       }, 1000);
-    } catch (err: any) {
-      setError(err.message || "Failed to invite member");
+    } catch (err) {
+      setError((err as Error).message || "Failed to invite member");
     } finally {
       setLoading(false);
     }

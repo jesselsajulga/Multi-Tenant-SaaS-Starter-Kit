@@ -2,7 +2,7 @@
 
 import { useState, useMemo } from "react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
-import { Activity, HardDrive, Cpu, FileBox, Calendar } from "lucide-react";
+import { Activity, HardDrive, Cpu, FileBox, type LucideIcon } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -24,7 +24,7 @@ interface UsageReport {
   history: UsageHistoryItem[];
 }
 
-const METRIC_CONFIG: Record<string, { label: string; icon: any; color: string; unit?: string }> = {
+const METRIC_CONFIG: Record<string, { label: string; icon: LucideIcon; color: string; unit?: string }> = {
   API_CALLS: { label: "API Calls", icon: Activity, color: "#18181b", unit: "reqs" },
   AI_TOKENS: { label: "AI Tokens", icon: Cpu, color: "#52525b", unit: "tokens" },
   STORAGE_MB: { label: "Storage", icon: HardDrive, color: "#71717a", unit: "MB" },
@@ -39,13 +39,13 @@ export function UsageDashboardClient({
 }) {
   const [selectedMetric, setSelectedMetric] = useState<string>("ALL");
 
-  const { totals, history, period } = initialData;
+  const { totals, history } = initialData;
   const hasUsage = totals.length > 0;
 
   // Process history for chart
   const dates = Array.from(new Set(history.map((h) => h.date))).sort();
   const chartData = dates.map((date) => {
-    const dataPoint: any = { date };
+    const dataPoint: Record<string, string | number> = { date };
     history
       .filter((h) => h.date === date)
       .forEach((h) => {
@@ -85,7 +85,7 @@ export function UsageDashboardClient({
             </div>
             <h2 className="text-sm font-semibold text-zinc-900 mb-1">No usage recorded</h2>
             <p className="text-xs text-zinc-500 max-w-sm">
-              There isn't any verified resource consumption recorded for this period yet.
+              There isn&apos;t any verified resource consumption recorded for this period yet.
             </p>
           </CardContent>
         </Card>

@@ -112,5 +112,7 @@ export function handleWorkspaceEjection(params: WorkspaceEjectionParams) {
     queryParams.set("workspace", workspaceName);
   }
 
+  // A full page load, not router.push: it drops cached pages of the workspace just lost.
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
   window.location.href = `/organizations?${queryParams.toString()}`;
 }

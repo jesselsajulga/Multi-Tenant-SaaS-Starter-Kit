@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Users, CreditCard, Settings, FolderKanban, ScrollText, ToggleRight } from "lucide-react";
+import { LayoutDashboard, Users, CreditCard, Settings, FolderKanban, ScrollText, ToggleRight, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface SidebarProps {
@@ -13,7 +13,7 @@ interface SidebarProps {
 export function Sidebar({ organizationId, role }: SidebarProps) {
   const pathname = usePathname();
 
-  type NavItem = { label: string; href: string; icon: any; disabled?: boolean };
+  type NavItem = { label: string; href: string; icon: LucideIcon; disabled?: boolean };
   type NavGroup = { label: string; hide?: boolean; items: NavItem[] };
 
   const navGroups: NavGroup[] = [

@@ -52,7 +52,7 @@ export async function getServerSession(): Promise<SessionData | null> {
 
     const data = await res.json();
     return data as SessionData;
-  } catch (error) {
+  } catch {
     return null;
   }
 }
@@ -111,7 +111,7 @@ export async function getOrganizationContextWithStatus(
 
     const data = await res.json();
     return { context: data as OrganizationContext };
-  } catch (error) {
+  } catch {
     return { context: null };
   }
 }
@@ -159,7 +159,7 @@ export async function getUserOrganizations() {
 
     const data = await res.json();
     return data.organizations as OrganizationContext[];
-  } catch (error) {
+  } catch {
     return [];
   }
 }

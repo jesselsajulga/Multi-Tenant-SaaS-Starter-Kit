@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { LoginForm } from "@/components/auth/LoginForm";
 import { getServerSession } from "@/lib/auth";
 import { safeReturnTo } from "@/lib/safe-redirect";
+import { loginErrorMessage } from "@/lib/sso-errors";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 
 export default async function LoginPage({
   searchParams,
@@ -19,6 +21,7 @@ export default async function LoginPage({
 
   const NEXT_PUBLIC_API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
   const signupHref = returnTo ? `/signup?returnTo=${encodeURIComponent(returnTo)}` : "/signup";
+  const ssoError = loginErrorMessage(resolvedSearchParams.error);
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans text-zinc-900">
@@ -27,6 +30,12 @@ export default async function LoginPage({
           <h1 className="text-2xl font-semibold">Welcome back</h1>
           <p className="mt-2 text-sm text-zinc-500">Sign in to your account</p>
         </div>
+
+        {ssoError && (
+          <Alert variant="destructive" className="mb-4">
+            <AlertDescription>{ssoError}</AlertDescription>
+          </Alert>
+        )}
 
         <LoginForm />
 
@@ -49,7 +58,7 @@ export default async function LoginPage({
         </div>
 
         <p className="mt-6 text-center text-sm text-zinc-600">
-          Don't have an account?{" "}
+          Don&apos;t have an account?{" "}
           <Link href={signupHref} className="font-medium text-blue-600 hover:text-blue-500">
             Sign up
           </Link>

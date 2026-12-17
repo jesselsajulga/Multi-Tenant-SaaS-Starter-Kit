@@ -404,6 +404,10 @@ Account for this mismatch when configuring a local host connection. Do not silen
 
 The storage cleanup integration workflow uses an isolated PostgreSQL service and a dedicated `saas_storage_it` database. It also uses fake S3 settings rather than the developer's real storage environment.
 
+The `e2e` job runs the browser tests against its own Postgres service (database `saas_e2e`, marked
+in the job) and a throwaway Silo container with CI-only credentials. The `build-and-test` job also
+runs web lint (errors fail it) and the web unit tests. CI uses Node 24.
+
 Preserve this isolation. Never redirect CI integration tests to a developer database or real Silo bucket.
 
 ## 10. Frontend

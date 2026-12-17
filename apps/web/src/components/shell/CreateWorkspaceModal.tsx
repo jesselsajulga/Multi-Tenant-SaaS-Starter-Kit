@@ -85,8 +85,8 @@ export function CreateWorkspaceModal({ buttonClassName, buttonContent, onSuccess
       }
 
       router.push(`/organizations/${newOrganizationId}/dashboard`);
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err) {
+      setError((err as Error).message);
       setLoading(false);
       setIsSuccess(false);
     }

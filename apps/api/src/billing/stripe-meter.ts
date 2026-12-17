@@ -1,6 +1,6 @@
 import { prisma } from "../db";
 import { stripe } from "../stripe/client";
-import { UsageSyncLog, UsageSyncStatus } from "../generated/prisma/client";
+import { UsageSyncLog } from "../generated/prisma/client";
 import Stripe from "stripe";
 
 // Server-controlled metric mapping

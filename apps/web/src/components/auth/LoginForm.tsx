@@ -50,8 +50,8 @@ export function LoginForm() {
         router.push(safeReturnTo(returnTo));
         router.refresh();
       }, 1500);
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err) {
+      setError((err as Error).message);
       setLoading(false);
     }
   };

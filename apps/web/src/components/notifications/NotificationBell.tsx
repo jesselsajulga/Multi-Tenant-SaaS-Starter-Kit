@@ -24,24 +24,32 @@ export function NotificationBell() {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState<number>(0);
   const [isOpen, setIsOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
+  // Starts true: the first load begins on mount.
+  const [loading, setLoading] = useState(true);
 
-  const fetchNotifications = useCallback(async () => {
-    try {
-      setLoading(true);
-      const data = await getNotifications({ limit: 20 });
-      setNotifications(data.notifications);
-      setUnreadCount(data.unreadCount);
-    } catch {
-      // Fail silently without disrupting workspace operation
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  // State is set only in promise callbacks, so the mount effect does not render twice in a row.
+  const loadNotifications = useCallback(
+    () =>
+      getNotifications({ limit: 20 })
+        .then((data) => {
+          setNotifications(data.notifications);
+          setUnreadCount(data.unreadCount);
+        })
+        .catch(() => {
+          // Fail silently without disrupting workspace operation
+        })
+        .finally(() => setLoading(false)),
+    []
+  );
 
   useEffect(() => {
-    fetchNotifications();
-  }, [fetchNotifications]);
+    loadNotifications();
+  }, [loadNotifications]);
+
+  const fetchNotifications = () => {
+    setLoading(true);
+    loadNotifications();
+  };
 
   const handleOpenChange = (open: boolean) => {
     setIsOpen(open);
