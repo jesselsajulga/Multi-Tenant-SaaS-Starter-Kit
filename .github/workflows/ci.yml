@@ -187,9 +187,11 @@ jobs:
           e2e/package-lock.json
 
     - name: Install dependencies
+      # npm install for the apps, like build-and-test: their lockfiles were written on Windows and
+      # CI's newer npm finds platform-only packages missing, so npm ci refuses them.
       run: |
-        npm ci --prefix apps/api
-        npm ci --prefix apps/web
+        npm install --prefix apps/api
+        npm install --prefix apps/web
         npm ci --prefix e2e
 
     - name: Start Silo (S3) for the browser tests
