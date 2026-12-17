@@ -8,14 +8,17 @@ Two independent npm applications; there is no root npm workspace.
 
 - `apps/api` — Fastify 5, TypeScript, Prisma 7.9.1, PostgreSQL, authentication, billing, storage, and background workers.
 - `apps/web` — Next.js 16, React 19, Tailwind CSS 4, Radix UI, and Recharts.
+- `e2e` — Playwright browser tests; its own npm package (see `e2e/README.md`).
 - `packages/*` — currently empty and unused.
 
 Infrastructure:
 
 - PostgreSQL 15 — Docker container, host port `5433`, container port `5432`.
 - Silo — S3-compatible object storage, API port `9000`, console port `9001`.
-- API — port `4000`.
+- API — port `4000` (`PORT` overrides it).
 - Web — port `3000`.
+- Browser tests — their own API on `4100` and web on `3100` (build folder `.next-e2e`), started by
+  Playwright beside the dev servers. Silo's CORS allows both `3000` and `3100`.
 
 Run npm commands from the relevant application directory.
 
@@ -82,6 +85,20 @@ npm run dev
 npm run build
 npm run lint
 ```
+
+### Browser tests
+
+```bash
+cd e2e
+npm test          # Playwright starts its own API (4100) and web (3100)
+npm run test:guard
+```
+
+They use database `saas_e2e` (marked `COMMENT ON DATABASE saas_e2e IS 'e2e-browser-test'`) and
+bucket `saas-e2e`, via `E2E_DATABASE_URL` in `e2e/.env`. `e2e/scripts/guard.mjs` runs before the
+test API starts and refuses any database without the marker, the dev database, or the dev bucket.
+Preserve it. The test API runs with `NODE_ENV=test` (rate limits off) and the cleanup worker off;
+the test bucket is never claimed. One-time setup is in `e2e/README.md`.
 
 ### Test safety
 
@@ -372,6 +389,8 @@ Relevant environment variables include:
 - `STORAGE_CLEANUP_TEST_DATABASE_URL`
 - `STORAGE_CLEANUP_WORKER_ENABLED`
 - `STORAGE_CLEANUP_INTERVAL_MS`
+- `PORT` — API listen port (default `4000`); `NEXT_DIST_DIR` — web build folder (default `.next`).
+- `E2E_DATABASE_URL` — in `e2e/.env`; the browser tests' database (`saas_e2e`).
 
 Use the current application configuration and validation schemas when adding or changing environment variables. Some variables are accessed at module import time, so preserve correct initialization order.
 

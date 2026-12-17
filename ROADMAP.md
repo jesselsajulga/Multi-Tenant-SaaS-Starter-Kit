@@ -26,8 +26,8 @@ Last updated 2026-12-17. Reviewed 2026-12-16 against the code, 54 commits (2026-
 **Rules of the road:** tests never run against the dev database unguarded (see CLAUDE.md);
 security fixes come before features that build on them; one phase at a time.
 
-**You are here:** Phase 8 built and checked by hand in the browser; only its exit test is left, which
-Phase 9 automates → Phase 9 (browser tests).
+**You are here:** Phases 8 and 9 done locally (11 browser tests); running them in CI is left →
+next: Phase 9 CI, or Phase 5 (real emails).
 
 ---
 
@@ -122,7 +122,7 @@ passes and the privilege migration. One accident loses it.
 - [ ] Run the worker in dev once on purpose (it has never processed the queued jobs)
 - [ ] Storage ownership recovery procedure after a DB restore
 
-## Phase 8 — Project workspace UI (done except the automated exit test)
+## Phase 8 — Project workspace UI (done)
 
 - [x] UI/UX design system: `DESIGN.md`; backlog 1–5 built (Button `asChild`, Geist, tokens,
       `EmptyState` + workspace `error.tsx`, toasts); `apiClient` no longer breaks bodiless DELETEs
@@ -140,14 +140,23 @@ passes and the privilege migration. One accident loses it.
       while someone is viewing it now shows "Folder not found" instead of crashing
 - [x] Permission-aware actions: project edit/delete owner-only in the API (tested) and the
       settings UI; files and folders open to all members by decision
-- [ ] Exit test: a user manages a project's files entirely in the browser (Phase 9 harness)
+- [x] Exit test: a user manages a project's files entirely in the browser
+      (`e2e/tests/project-files.spec.ts`: folders create/rename/move/delete; upload, download with
+      content check, delete; long names; folder deleted while a member views it)
 
-## Phase 9 — Browser testing (start together with Phase 8)
+## Phase 9 — Browser testing
 
-- [ ] E2E harness (e.g. Playwright) against local API, web, Postgres test DB and Silo
-- [ ] Flows: sign up/in, create workspace, invite + accept, project + upload/download/delete
-- [ ] Tenant isolation in the browser: user A cannot see or reach B's workspace or files
-- [ ] Run in CI
+- [x] E2E harness: Playwright in `e2e/`, own API (4100) and web (3100) on database `saas_e2e` and
+      bucket `saas-e2e`; a guard refuses unmarked, dev database or dev bucket (unit-tested, and
+      refusal of an unmarked database checked live). Full suite passes twice in a row
+- [x] Flows: sign up/in and wrong password (`auth.spec.ts`), create workspace (`workspace.spec.ts`),
+      invite + accept by link and wrong account refused (`invitations.spec.ts`), project files
+- [x] Tenant isolation in the browser: user B opening A's workspace, project or folder URL is sent to
+      the picker and sees none of A's names (`isolation.spec.ts`)
+- [ ] Run in CI (needs Postgres and Silo services in the workflow)
+- [ ] Project page throws "Failed to load files/project" on the server when a non-member opens it;
+      the layout's redirect wins, so nothing shows or leaks, but it logs errors and turns the dev
+      overlay red. Treat 401/403 like 404 there
 
 ## Phase 10 — Workspace administration and account UI
 
