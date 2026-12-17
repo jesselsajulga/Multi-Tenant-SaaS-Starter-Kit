@@ -21,3 +21,6 @@ export const registerRateLimit = { max: 20, timeWindow: "1 hour" };
 
 // Invitation token routes (verify, accept, reject): per client IP.
 export const tokenRouteRateLimit = { max: 30, timeWindow: "15 minutes" };
+
+// Each call emails an address the caller chooses: keep it from becoming a spam relay.
+export const invitationEmailRateLimit = { max: 20, timeWindow: "1 hour" };
