@@ -69,6 +69,12 @@ describe('SMTP transport', () => {
     return createTransport.mock.calls[0][0] as Record<string, unknown>;
   }
 
+  // vitest.config.ts clears SMTP_HOST, so a provider in the local settings file is never used by API tests.
+  it('API tests never reach a mail server, whatever the local settings say', async () => {
+    const options = await transportOptions();
+    expect(options.jsonTransport).toBe(true);
+  });
+
   it('a real mail server must use TLS: no plaintext fallback', async () => {
     vi.stubEnv('NODE_ENV', 'production');
     vi.stubEnv('SMTP_HOST', 'smtp.example.com');
