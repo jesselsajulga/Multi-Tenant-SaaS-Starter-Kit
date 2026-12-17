@@ -33,7 +33,7 @@ const start = async () => {
 
     await app.listen({
       host: "0.0.0.0",
-      port: 4000,
+      port: Number(process.env.PORT) || 4000,
     });
 
     // Opt-in: deletes stored objects, so it must be enabled explicitly per environment.
