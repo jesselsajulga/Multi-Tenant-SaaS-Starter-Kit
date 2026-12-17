@@ -3,6 +3,7 @@ import { buildApp } from "./app";
 import { prisma } from "./db";
 import { createShutdownHandler } from "./shutdown";
 import { ensureStorageBucket } from "./storage/client";
+import { assertEmailConfigured } from "./email/transport";
 import { safeErrorSummary, safeStackFrames } from "./storage/safe-error";
 import {
   startStorageCleanupWorker,
@@ -29,6 +30,7 @@ const shutdown = createShutdownHandler({
 
 const start = async () => {
   try {
+    assertEmailConfigured();
     await ensureStorageBucket();
 
     await app.listen({
