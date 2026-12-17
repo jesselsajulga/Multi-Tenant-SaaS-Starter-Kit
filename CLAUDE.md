@@ -15,6 +15,7 @@ Infrastructure:
 
 - PostgreSQL 15 — Docker container, host port `5433`, container port `5432`.
 - Silo — S3-compatible object storage, API port `9000`, console port `9001`.
+- Mailpit — local mail catcher, SMTP port `1025`, inbox `http://localhost:8025`. Nothing leaves it.
 - API — port `4000` (`PORT` overrides it).
 - Web — port `3000`.
 - Browser tests — their own API on `4100` and web on `3100` (build folder `.next-e2e`), started by
@@ -169,6 +170,11 @@ This pattern addresses an ESM/NodeNext initialization issue fixed in commit `569
 - Nonce validation is not implemented (see section 12).
 
 Never expose passwords, session tokens, invitation tokens, OAuth codes, state values, or secrets through logs or API responses.
+
+Invitation emails (`src/email/`) are sent after the invitation is saved; a send failure keeps it
+(`emailSent: false`, owner can resend) and logs only `safeErrorSummary`. Never log the accept
+link or the recipient address. Escape owner-chosen text in email HTML; keep line breaks out of
+subjects.
 
 ## 5. Tenant Isolation, Transactions, and RLS
 
@@ -386,6 +392,9 @@ Relevant environment variables include:
 - `STRIPE_*` — Stripe credentials and webhook configuration.
 - `GOOGLE_*` — Google OAuth/OIDC configuration.
 - `S3_*` — storage configuration. All required S3 variables must be present when the relevant code loads; `S3_FORCE_PATH_STYLE` is optional.
+- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_SECURE`, `EMAIL_FROM` — email. Unset `SMTP_HOST`:
+  development sends to Mailpit (`localhost:1025`), `NODE_ENV=test` uses a no-network transport,
+  production refuses to start. Browser tests point the test API at Mailpit.
 - `STORAGE_CLEANUP_TEST_DATABASE_URL`
 - `STORAGE_CLEANUP_WORKER_ENABLED`
 - `STORAGE_CLEANUP_INTERVAL_MS`

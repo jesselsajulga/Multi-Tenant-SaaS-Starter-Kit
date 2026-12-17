@@ -26,8 +26,8 @@ Last updated 2026-12-17. Reviewed 2026-12-16 against the code, 54 commits (2026-
 **Rules of the road:** tests never run against the dev database unguarded (see CLAUDE.md);
 security fixes come before features that build on them; one phase at a time.
 
-**You are here:** Phases 8 and 9 done; 13 browser tests run in CI on every pull request →
-next: Phase 5 (real emails).
+**You are here:** Phases 8 and 9 done; Phase 5 invitation emails done (Mailpit locally) →
+next: Phase 2 verification and password-reset emails on the same sender, or Phase 3 roles.
 
 ---
 
@@ -94,14 +94,23 @@ passes and the privilege migration. One accident loses it.
 - [x] Acceptance requires proof of email ownership (token or verified Google sign-in)
 - [x] Direct member-add endpoint removed; invitations are the only way in
 - [x] Notification feed with pagination, unread counts, inline invitation actions
-- [~] Simulated invitation email (dev log only; never in production)
+- [x] Invitation email replaces the simulated log line (Phase 5); the accept link is never logged
 
 ## Phase 5 — Email delivery (new; blocks production invitations)
 
-- [ ] Email provider abstraction: local mail catcher in dev, real provider in prod
-- [ ] Invitation emails with token link; resend; expiry messaging
+- [x] Email sender (`src/email/`, nodemailer over SMTP): Mailpit in dev (`docker-compose.yml`,
+      inbox at http://localhost:8025), any SMTP provider in prod; production refuses to start
+      without `SMTP_HOST`. Choosing the production provider is left to Phase 11
+- [x] Invitation emails with the token link and expiry date; Resend (new link, fresh 7 days,
+      old link dead); send failure keeps the invitation and the UI says so; rate limited
+      (`tests/invitation-emails.test.ts`, `email.test.ts`, browser `invitation-email.spec.ts`)
 - [ ] Verification and password-reset emails (unblocks Phase 2 items)
-- [ ] UI for `EMAIL_VERIFICATION_REQUIRED` and invitation errors
+- [x] Invitation errors: accept/decline already show the API's `EMAIL_VERIFICATION_REQUIRED`
+      message; no live page hides invitations from unverified accounts
+- [ ] Member removal still logs a "Simulated Email" line with the removed member's address
+      (`members/routes.ts`): send a real email or drop the log
+- [ ] Remove unused `InvitationsInboxClient` and `getReceivedInvitations` (`/invitations` redirects
+      to `/notifications`)
 
 ## Phase 6 — Audit, flags, billing
 

@@ -16,7 +16,7 @@ token that grants acceptance into the logs.
 - Choosing the production provider (Phase 11).
 - Sign-up verification and password reset emails (Phase 2, built on this sender next).
 - Email for revoked invitations (owner's decision: none).
-- Preventing duplicate pending invitations for the same address (resend covers the need).
+- Duplicate pending invitations: already refused (409) by a partial unique constraint.
 
 ## Anti-goals
 - An accept link in any log, error, audit entry or API response.
