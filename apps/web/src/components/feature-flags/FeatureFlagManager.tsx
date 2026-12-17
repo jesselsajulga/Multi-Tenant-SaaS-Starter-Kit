@@ -45,8 +45,8 @@ export function FeatureFlagManager({ organizationId, initialFlags }: FeatureFlag
       
       setFlags([res, ...flags]);
       setNewKey("");
-    } catch (err: any) {
-      setError(err.message || "Failed to create feature flag");
+    } catch (err) {
+      setError((err as Error).message || "Failed to create feature flag");
     } finally {
       setIsCreating(false);
     }
@@ -64,8 +64,8 @@ export function FeatureFlagManager({ organizationId, initialFlags }: FeatureFlag
       if (res.error) throw new Error(res.error);
       
       setFlags((prev) => prev.map((f) => (f.id === flag.id ? { ...f, enabled: !f.enabled } : f)));
-    } catch (err: any) {
-      setError(err.message || "Failed to update feature flag");
+    } catch (err) {
+      setError((err as Error).message || "Failed to update feature flag");
     } finally {
       setToggling((prev) => {
         const next = new Set(prev);
@@ -87,8 +87,8 @@ export function FeatureFlagManager({ organizationId, initialFlags }: FeatureFlag
       
       setFlags((prev) => prev.filter((f) => f.id !== id));
       setConfirmDeleteId(null);
-    } catch (err: any) {
-      setError(err.message || "Failed to delete feature flag");
+    } catch (err) {
+      setError((err as Error).message || "Failed to delete feature flag");
     } finally {
       setDeleting((prev) => {
         const next = new Set(prev);

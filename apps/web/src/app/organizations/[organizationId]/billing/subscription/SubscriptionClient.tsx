@@ -26,8 +26,8 @@ export function SubscriptionClient({ organizationId, hasSubscription }: { organi
         setError(data.error || "Failed to initiate checkout");
         setLoading(null);
       }
-    } catch (err: any) {
-      setError("Network error: " + err.message);
+    } catch (err) {
+      setError("Network error: " + (err as Error).message);
       setLoading(null);
     }
   };
@@ -47,8 +47,8 @@ export function SubscriptionClient({ organizationId, hasSubscription }: { organi
         setError(data.error || "Failed to open billing portal");
         setLoading(null);
       }
-    } catch (err: any) {
-      setError("Network error: " + err.message);
+    } catch (err) {
+      setError("Network error: " + (err as Error).message);
       setLoading(null);
     }
   };

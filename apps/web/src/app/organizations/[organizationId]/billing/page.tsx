@@ -43,7 +43,7 @@ export default async function BillingOverviewPage({
           <ShieldAlert className="w-4 h-4" />
           <AlertTitle>Access Denied</AlertTitle>
           <AlertDescription>
-            You don't have permission to view billing information for this organization. 
+            You don&apos;t have permission to view billing information for this organization. 
             Only organization owners can access billing configuration.
           </AlertDescription>
         </Alert>
@@ -66,7 +66,7 @@ export default async function BillingOverviewPage({
         <Alert variant="destructive" className="mt-6">
           <AlertTitle>Unable to load billing data</AlertTitle>
           <AlertDescription>
-            We couldn't retrieve your billing overview due to a server error. Please try again later.
+            We couldn&apos;t retrieve your billing overview due to a server error. Please try again later.
           </AlertDescription>
         </Alert>
       </Container>
@@ -79,9 +79,9 @@ export default async function BillingOverviewPage({
   const subscription = subData?.subscription;
   const totals = usageData?.totals || [];
 
-  const apiCallsTotal = totals.find((t: any) => t.metric === "API_CALLS")?.quantity || 0;
-  const aiTokensTotal = totals.find((t: any) => t.metric === "AI_TOKENS")?.quantity || 0;
-  const storageTotal = totals.find((t: any) => t.metric === "STORAGE_MB")?.quantity || 0;
+  const apiCallsTotal = totals.find((t: { metric: string; quantity: number }) => t.metric === "API_CALLS")?.quantity || 0;
+  const aiTokensTotal = totals.find((t: { metric: string; quantity: number }) => t.metric === "AI_TOKENS")?.quantity || 0;
+  const storageTotal = totals.find((t: { metric: string; quantity: number }) => t.metric === "STORAGE_MB")?.quantity || 0;
 
   const isActive = subscription?.status === "active";
 

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, LayoutDashboard, Users, FolderKanban, CreditCard, Settings, ScrollText, ToggleRight } from "lucide-react";
+import { Menu, LayoutDashboard, Users, FolderKanban, CreditCard, Settings, ScrollText, ToggleRight, type LucideIcon } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger, SheetDescription } from "@/components/ui/sheet";
 
 interface MobileNavProps {
@@ -15,7 +15,7 @@ export function MobileNav({ organizationId, role }: MobileNavProps) {
   const [isOpen, setIsOpen] = useState(false);
   const pathname = usePathname();
 
-  type NavItem = { label: string; href: string; icon: any; disabled?: boolean };
+  type NavItem = { label: string; href: string; icon: LucideIcon; disabled?: boolean };
   type NavGroup = { label: string; hide?: boolean; items: NavItem[] };
 
   const navGroups: NavGroup[] = [

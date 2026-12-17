@@ -88,8 +88,8 @@ export function AcceptInvitationClient({
           router.refresh();
         }, 2000);
       }
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err) {
+      setError((err as Error).message);
       setActiveAction(null);
     }
   };

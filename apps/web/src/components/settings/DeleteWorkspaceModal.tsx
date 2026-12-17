@@ -90,8 +90,8 @@ export function DeleteWorkspaceModal({
       redirectTimeoutRef.current = setTimeout(() => {
         onSuccess();
       }, SUCCESS_DWELL);
-    } catch (err: any) {
-      setError(err.message || "Failed to delete workspace");
+    } catch (err) {
+      setError((err as Error).message || "Failed to delete workspace");
       setDeletionStatus("ERROR");
     }
   };
@@ -145,7 +145,7 @@ export function DeleteWorkspaceModal({
 
           <div className="space-y-1.5 pt-1">
             <label htmlFor="confirmWorkspaceName" className="block text-xs font-medium text-zinc-700">
-              Type <span className="font-semibold select-all text-zinc-900">"CONFIRM"</span> to confirm deletion:
+              Type <span className="font-semibold select-all text-zinc-900">&quot;CONFIRM&quot;</span> to confirm deletion:
             </label>
             <Input
               id="confirmWorkspaceName"

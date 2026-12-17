@@ -127,8 +127,8 @@ export function NotificationHistoryClient({
       const orgName = notif.invitation?.organization?.name || "Workspace";
       const orgId = notif.invitation?.organization?.id || "";
       setWelcomeOrg({ name: orgName, id: orgId });
-    } catch (err: any) {
-      setError(err.message || "Failed to accept invitation");
+    } catch (err) {
+      setError((err as Error).message || "Failed to accept invitation");
       setActiveAction(null);
     }
   };
@@ -172,8 +172,8 @@ export function NotificationHistoryClient({
         setSuccessAction(null);
         router.refresh();
       }, 2000);
-    } catch (err: any) {
-      setError(err.message || "Failed to decline invitation");
+    } catch (err) {
+      setError((err as Error).message || "Failed to decline invitation");
       setActiveAction(null);
     }
   };

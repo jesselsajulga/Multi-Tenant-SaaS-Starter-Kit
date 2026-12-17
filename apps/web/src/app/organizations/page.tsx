@@ -67,7 +67,7 @@ export default async function OrganizationsPage({ searchParams }: OrganizationsP
           <div className="max-w-md w-full bg-white border border-zinc-200 p-8 rounded-lg shadow-sm text-center">
             <h1 className="text-2xl font-semibold mb-2">Welcome to SaaSKit</h1>
             <p className="text-zinc-600 mb-6">
-              You don't belong to any workspaces yet.
+              You don&apos;t belong to any workspaces yet.
             </p>
             <CreateWorkspaceModal 
               buttonClassName="w-full rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800 transition-colors"

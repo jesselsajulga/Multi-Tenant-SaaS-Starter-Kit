@@ -43,7 +43,7 @@ export function OrganizationSettingsForm({
       if (res.ok) {
         const data = await res.json();
         const remaining = (data.organizations || []).filter(
-          (o: any) => o.organization.id !== organizationId
+          (o: { organization: { id: string } }) => o.organization.id !== organizationId
         );
 
         if (remaining.length > 0) {
@@ -87,8 +87,8 @@ export function OrganizationSettingsForm({
       router.refresh(); // Refresh to ensure server data is updated
       
       setTimeout(() => setSuccess(false), 3000);
-    } catch (err: any) {
-      setError(err.message);
+    } catch (err) {
+      setError((err as Error).message);
     } finally {
       setLoading(false);
     }

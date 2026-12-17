@@ -60,7 +60,7 @@ export async function verifyInvitation(token: string): Promise<InvitationVerific
       status: data.status,
       organizationName: data.organizationName,
     };
-  } catch (err: any) {
+  } catch {
     return {
       status: "ERROR",
       error: "Unable to connect to verification service.",

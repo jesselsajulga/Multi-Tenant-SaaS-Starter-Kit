@@ -24,7 +24,7 @@ export default async function SubscriptionPage({
         <Alert variant="destructive">
           <AlertTitle>Access Denied</AlertTitle>
           <AlertDescription>
-            You don't have permission to manage subscriptions. Only owners can access this area.
+            You don&apos;t have permission to manage subscriptions. Only owners can access this area.
           </AlertDescription>
         </Alert>
       </Container>
@@ -37,7 +37,7 @@ export default async function SubscriptionPage({
         <Alert variant="destructive">
           <AlertTitle>Unable to load subscription</AlertTitle>
           <AlertDescription>
-            We couldn't retrieve your subscription details due to a server error. Please try again later.
+            We couldn&apos;t retrieve your subscription details due to a server error. Please try again later.
           </AlertDescription>
         </Alert>
       </Container>
@@ -62,7 +62,7 @@ export default async function SubscriptionPage({
           </div>
           <div>
             <CardTitle className="text-lg">Current Plan</CardTitle>
-            <CardDescription>Your workspace's active subscription status</CardDescription>
+            <CardDescription>Your workspace&apos;s active subscription status</CardDescription>
           </div>
         </CardHeader>
         <CardContent>

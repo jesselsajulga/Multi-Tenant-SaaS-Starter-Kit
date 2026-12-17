@@ -39,8 +39,8 @@ export function InvitationsInboxClient({
       setActiveAction(null);
       setInvitations((prev) => prev.filter((i) => i.id !== invitation.id));
       setWelcomeOrg({ name: invitation.organization.name, id: invitation.organization.id });
-    } catch (err: any) {
-      setError(err.message || "Failed to accept invitation");
+    } catch (err) {
+      setError((err as Error).message || "Failed to accept invitation");
       setActiveAction(null);
     }
   };
@@ -74,8 +74,8 @@ export function InvitationsInboxClient({
         setSuccessAction(null);
         router.refresh();
       }, 2000);
-    } catch (err: any) {
-      setError(err.message || "Failed to decline invitation");
+    } catch (err) {
+      setError((err as Error).message || "Failed to decline invitation");
       setActiveAction(null);
     }
   };

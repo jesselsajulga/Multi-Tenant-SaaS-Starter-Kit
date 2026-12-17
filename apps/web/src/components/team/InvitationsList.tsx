@@ -81,9 +81,9 @@ export function InvitationsList({ organizationId, invitations, isOwner }: Invita
         setConfirmInvitation(null);
         setIsRevokeSuccess(false);
       }, 2000);
-    } catch (err: any) {
+    } catch (err) {
       // Keep modal open and display actionable error for retry
-      setDialogError(err.message || "Unable to revoke this invitation. Please try again.");
+      setDialogError((err as Error).message || "Unable to revoke this invitation. Please try again.");
     } finally {
       setIsRevoking(false);
     }

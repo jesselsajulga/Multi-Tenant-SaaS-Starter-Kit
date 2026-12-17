@@ -91,9 +91,9 @@ export function TeamList({ organizationId, organizationName = "this workspace", 
         setConfirmMember(null);
         setIsRemoveSuccess(false);
       }, 2000);
-    } catch (err: any) {
+    } catch (err) {
       // Keep modal open and display actionable error for retry
-      setDialogError(err.message || "Unable to remove this member. Please try again.");
+      setDialogError((err as Error).message || "Unable to remove this member. Please try again.");
     } finally {
       setIsRemoving(false);
     }
@@ -204,7 +204,7 @@ export function TeamList({ organizationId, organizationName = "this workspace", 
                 {filteredMembers.length === 0 && (
                   <tr>
                     <td colSpan={isOwner ? 5 : 4} className="px-5 py-8 text-center text-xs text-zinc-500">
-                      No members matching "{search}"
+                      No members matching &quot;{search}&quot;
                     </td>
                   </tr>
                 )}

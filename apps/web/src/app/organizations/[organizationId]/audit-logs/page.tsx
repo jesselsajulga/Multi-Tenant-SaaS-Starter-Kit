@@ -22,17 +22,10 @@ export default async function AuditLogsPage({ params }: { params: Promise<{ orga
     redirect(`/organizations/${organizationId}/dashboard`);
   }
 
-  let error = false;
-  const res = await fetchWithSession(`/organizations/${organizationId}/audit-logs?limit=50`).catch(() => {
-    error = true;
-    return null;
-  });
+  const res = await fetchWithSession(`/organizations/${organizationId}/audit-logs?limit=50`).catch(() => null);
+  const error = !res || !res.ok;
 
-  if (res && !res.ok) {
-    error = true;
-  }
-
-  const initialData = !error && res ? await res.json() : { auditLogs: [], nextCursor: undefined };
+  const initialData = !error ? await res.json() : { auditLogs: [], nextCursor: undefined };
 
   return (
     <Container className="space-y-6">
@@ -50,7 +43,7 @@ export default async function AuditLogsPage({ params }: { params: Promise<{ orga
           <ShieldAlert className="w-4 h-4" />
           <AlertTitle>Unable to load audit logs</AlertTitle>
           <AlertDescription>
-            We couldn't retrieve the audit logs due to a server error. Please try again later.
+            We couldn&apos;t retrieve the audit logs due to a server error. Please try again later.
           </AlertDescription>
         </Alert>
       ) : (

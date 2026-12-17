@@ -14,7 +14,7 @@ type AuditLog = {
   action: string;
   resourceType: string;
   resourceId: string;
-  metadata: any | null;
+  metadata: Record<string, unknown> | null;
   createdAt: string;
 };
 
