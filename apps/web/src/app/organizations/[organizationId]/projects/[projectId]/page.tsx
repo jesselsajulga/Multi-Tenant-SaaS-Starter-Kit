@@ -40,6 +40,9 @@ export default async function ProjectFilesPage({
     );
   }
 
+  // A non-member: the layouts above (rendered in parallel) redirect or show "Project not found".
+  if (foldersRes.status === 403 || filesRes.status === 403) return null;
+
   if (!foldersRes.ok || !filesRes.ok) {
     throw new Error("Failed to load files");
   }

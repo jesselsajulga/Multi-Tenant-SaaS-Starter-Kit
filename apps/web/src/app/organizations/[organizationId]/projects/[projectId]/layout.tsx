@@ -19,7 +19,8 @@ export default async function ProjectLayout({
   });
   const projectsHref = `/organizations/${organizationId}/projects`;
 
-  if (res.status === 404 || res.status === 400) {
+  // 403: a non-member. The workspace layout redirects them, but this layout renders in parallel.
+  if (res.status === 404 || res.status === 400 || res.status === 403) {
     return (
       <EmptyState
         icon={FolderKanban}
