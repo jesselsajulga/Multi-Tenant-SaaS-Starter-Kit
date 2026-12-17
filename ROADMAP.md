@@ -67,7 +67,10 @@ passes and the privilege migration. One accident loses it.
 - [ ] Email verification at password sign-up (needs Phase 5 email)
 - [ ] Password reset and password change (none exist); revoke other sessions on change
 - [ ] SSO account linking for an existing password account (API throws, no UI flow)
-- [ ] Show SSO and auth errors on the login page (currently silent)
+- [x] Show SSO and auth errors on the login page: every failed Google callback redirects to
+      `/login?error=<code>` (cancelled, failed, account exists, email not verified) instead of a JSON
+      page; the page shows a message only for known codes (`tests/sso-callback.test.ts`,
+      `sso-errors.test.mjs`, browser test in `auth.spec.ts`)
 - [ ] Expired session cleanup job; review 7-day lifetime
 - [ ] OIDC nonce validation
 
@@ -154,9 +157,9 @@ passes and the privilege migration. One accident loses it.
 - [x] Tenant isolation in the browser: user B opening A's workspace, project or folder URL is sent to
       the picker and sees none of A's names (`isolation.spec.ts`)
 - [ ] Run in CI (needs Postgres and Silo services in the workflow)
-- [ ] Project page throws "Failed to load files/project" on the server when a non-member opens it;
-      the layout's redirect wins, so nothing shows or leaks, but it logs errors and turns the dev
-      overlay red. Treat 401/403 like 404 there
+- [x] Project page no longer throws "Failed to load files/project" when a non-member opens it: the
+      project layout treats 403 like not found and the page renders nothing (the isolation test's
+      server log went from 8 error lines to 0)
 
 ## Phase 10 — Workspace administration and account UI
 

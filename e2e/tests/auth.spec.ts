@@ -25,3 +25,13 @@ test("wrong password shows an error", async ({ browser }) => {
   await expect(page.getByText("Invalid email or password")).toBeVisible();
   await expect(page).toHaveURL(/\/login/);
 });
+
+test("login page explains a failed Google sign-in, and ignores unknown codes", async ({ page }) => {
+  await page.goto("/login?error=sso_failed");
+  await expect(page.getByText("Google sign-in didn't work. Please try again.")).toBeVisible();
+
+  await page.goto("/login?error=made-up-text");
+  await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+  await expect(page.getByText("made-up-text")).toHaveCount(0);
+  await expect(page.getByText("Google sign-in")).toHaveCount(0);
+});
