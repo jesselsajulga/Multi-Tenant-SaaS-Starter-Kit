@@ -26,7 +26,8 @@ Last updated 2026-12-17. Reviewed 2026-12-16 against the code, 54 commits (2026-
 **Rules of the road:** tests never run against the dev database unguarded (see CLAUDE.md);
 security fixes come before features that build on them; one phase at a time.
 
-**You are here:** Phase 8 built on `feat/phase-8-workspace`, browser walkthrough pending → Phase 9 (browser tests).
+**You are here:** Phase 8 built and checked by hand in the browser; only its exit test is left, which
+Phase 9 automates → Phase 9 (browser tests).
 
 ---
 
@@ -105,7 +106,9 @@ passes and the privilege migration. One accident loses it.
 - [x] Billing pages: overview, subscription, usage
 - [~] Usage metering: `recordUsage` / aggregation / Stripe meter code exists but nothing calls it
       (wire it into a job, or remove it and the README claim)
-- [ ] Checkout success/cancel fallback points at `localhost:5173` (web runs on 3000)
+- [x] Checkout success/cancel and portal return URLs: were `/billing` (no such page) on port 5173;
+      now `/organizations/:id/billing` on `FRONTEND_URL`, fallback port 3000 (unit-tested; the real
+      Stripe redirect is checked in the test-mode run below)
 - [ ] Plan limits and entitlements (connect plans to feature flags / quotas)
 - [ ] Stripe test-mode end-to-end run (checkout → webhook → UI shows plan)
 
@@ -119,19 +122,22 @@ passes and the privilege migration. One accident loses it.
 - [ ] Run the worker in dev once on purpose (it has never processed the queued jobs)
 - [ ] Storage ownership recovery procedure after a DB restore
 
-## Phase 8 — Project workspace UI (next major phase)
+## Phase 8 — Project workspace UI (done except the automated exit test)
 
 - [x] UI/UX design system: `DESIGN.md`; backlog 1–5 built (Button `asChild`, Geist, tokens,
       `EmptyState` + workspace `error.tsx`, toasts); `apiClient` no longer breaks bodiless DELETEs
-- [~] Project workspace layout: Files and Settings tabs, `?folder=` deep links, breadcrumbs. Built,
-      lint/build green; browser walkthrough pending
-- [~] Project contents: create/rename/move/delete folders (breadcrumbs instead of a tree). API:
+- [x] Project workspace layout: Files and Settings tabs, `?folder=` deep links, breadcrumbs. Lint/build
+      green; checked by hand in the browser
+- [x] Project contents: create/rename/move/delete folders (breadcrumbs instead of a tree). API:
       recursive delete with cleanup jobs, moves locked against deletes, 409 on cycles, `?all=true`,
-      contents summary, all tested. UI built; browser walkthrough pending
-- [~] Upload: signed `Content-Type` only, `File` as body, progress, cancel, retry, 0-byte/100 MB/
-      255-char checks (unit-tested); upload into a deleted folder now 404 (tested). Browser check
-      against Silo pending
-- [~] File list, download, delete; loading, empty and error states. Built; browser check pending
+      contents summary, all tested. Checked by hand in the browser. Moves stay within one project
+      (a database trigger forbids cross-project moves); long names now wrap in dialogs and the
+      Move destination list
+- [x] Upload: signed `Content-Type` only, `File` as body, progress, cancel, retry, 0-byte/100 MB/
+      255-char checks (unit-tested); upload into a deleted folder now 404 (tested). Checked by hand
+      against Silo
+- [x] File list, download, delete; loading, empty and error states. Checked by hand. A folder deleted
+      while someone is viewing it now shows "Folder not found" instead of crashing
 - [x] Permission-aware actions: project edit/delete owner-only in the API (tested) and the
       settings UI; files and folders open to all members by decision
 - [ ] Exit test: a user manages a project's files entirely in the browser (Phase 9 harness)
