@@ -28,11 +28,14 @@ export function InviteMemberModal({ organizationId }: InviteMemberModalProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  // Saved, but the email did not go out: the owner can resend from the pending list.
+  const [emailFailed, setEmailFailed] = useState(false);
 
   const resetForm = () => {
     setEmail("");
     setError(null);
     setSuccess(false);
+    setEmailFailed(false);
     setLoading(false);
   };
 
@@ -49,7 +52,7 @@ export function InviteMemberModal({ organizationId }: InviteMemberModalProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (loading || success) return;
+    if (loading || success || emailFailed) return;
 
     setLoading(true);
     setError(null);
@@ -70,7 +73,7 @@ export function InviteMemberModal({ organizationId }: InviteMemberModalProps) {
 
       const [res] = await Promise.all([fetchPromise, minDelay]);
 
-      let data: { error?: string } = {};
+      let data: { error?: string; emailSent?: boolean } = {};
       try {
         data = await res.json();
       } catch {
@@ -81,8 +84,12 @@ export function InviteMemberModal({ organizationId }: InviteMemberModalProps) {
         throw new Error(data.error || `Failed to invite member (HTTP ${res.status})`);
       }
 
-      setSuccess(true);
       router.refresh();
+      if (data.emailSent === false) {
+        setEmailFailed(true);
+        return;
+      }
+      setSuccess(true);
 
       // Auto close after ~1s confirmation window and reset form
       setTimeout(() => {
@@ -113,6 +120,14 @@ export function InviteMemberModal({ organizationId }: InviteMemberModalProps) {
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           )}
+          {emailFailed && (
+            <Alert>
+              <AlertDescription>
+                The invitation was created, but the email couldn&apos;t be sent. Use Resend in the
+                pending invitations list to try again.
+              </AlertDescription>
+            </Alert>
+          )}
 
           <div className="space-y-4">
             <div className="space-y-1.5">
@@ -123,7 +138,7 @@ export function InviteMemberModal({ organizationId }: InviteMemberModalProps) {
                 id="email"
                 type="email"
                 required
-                disabled={loading || success}
+                disabled={loading || success || emailFailed}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="colleague@example.com"
@@ -154,12 +169,12 @@ export function InviteMemberModal({ organizationId }: InviteMemberModalProps) {
               disabled={loading || success}
               onClick={() => handleOpenChange(false)}
             >
-              Cancel
+              {emailFailed ? "Close" : "Cancel"}
             </Button>
             <Button
               type="submit"
               variant={success ? "outline" : "default"}
-              disabled={loading || success}
+              disabled={loading || success || emailFailed}
               className={
                 success
                   ? "!bg-transparent !border-2 !border-green-600 !text-green-600 hover:!bg-transparent !opacity-100 cursor-default"

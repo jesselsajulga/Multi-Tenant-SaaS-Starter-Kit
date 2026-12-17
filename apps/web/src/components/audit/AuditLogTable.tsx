@@ -49,7 +49,9 @@ function formatActionHuman(log: AuditLog): string {
     case "PROJECT_DELETED":
       return `${actor} deleted project`;
     case "MEMBER_INVITED":
-      return `${actor} invited ${log.metadata?.email || "new member"}`;
+      return `${actor} invited ${log.metadata?.invitedEmail || "new member"}`;
+    case "MEMBER_INVITATION_RESENT":
+      return `${actor} resent the invitation to ${log.metadata?.invitedEmail || "a new member"}`;
     case "MEMBER_JOINED":
       return `New member joined workspace`;
     case "MEMBER_REMOVED":
