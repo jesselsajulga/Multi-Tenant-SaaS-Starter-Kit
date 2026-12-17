@@ -23,7 +23,9 @@ export default async function ProjectFilesPage({
     fetchWithSession(`${base}/files?${folderId ? `folderId=${encodeURIComponent(folderId)}` : "root=true"}`, { headers }),
   ]);
 
-  if (folderId && (foldersRes.status === 400 || foldersRes.status === 404)) {
+  // Either request can be the first to see a folder deleted mid-load.
+  const gone = (res: Response) => res.status === 400 || res.status === 404;
+  if (folderId && (gone(foldersRes) || gone(filesRes))) {
     return (
       <EmptyState
         icon={FolderX}

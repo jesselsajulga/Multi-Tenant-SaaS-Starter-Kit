@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FolderInput, FolderPlus, MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import { apiClient } from "@/lib/api-client";
@@ -36,6 +36,10 @@ function folderApi({ organizationId, projectId }: Scope, path: string, init?: Re
   });
 }
 
+// Dialogs below are opened by setting `open` from a menu or button, and Radix only calls
+// onOpenChange for its own triggers. So each is mounted only while open: state starts fresh
+// and data loads on mount.
+
 // Shared form for "New folder" and "Rename".
 function FolderNameDialog({
   open,
@@ -57,12 +61,7 @@ function FolderNameDialog({
   const [error, setError] = useState<string | null>(null);
 
   const handleOpenChange = (next: boolean) => {
-    if (pending) return;
-    if (next) {
-      setName(initialName);
-      setError(null);
-    }
-    onOpenChange(next);
+    if (!pending) onOpenChange(next);
   };
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -143,14 +142,16 @@ export function NewFolderButton({ organizationId, projectId, parentId }: Scope &
       <Button variant="outline" onClick={() => setOpen(true)}>
         <FolderPlus className="mr-2 h-4 w-4" aria-hidden="true" /> New folder
       </Button>
-      <FolderNameDialog
-        open={open}
-        onOpenChange={setOpen}
-        title="New folder"
-        initialName=""
-        submitLabel="Create folder"
-        onSubmit={create}
-      />
+      {open && (
+        <FolderNameDialog
+          open
+          onOpenChange={setOpen}
+          title="New folder"
+          initialName=""
+          submitLabel="Create folder"
+          onSubmit={create}
+        />
+      )}
     </>
   );
 }
@@ -174,20 +175,22 @@ function MoveFolderDialog({
   const [target, setTarget] = useState(folder.parentId ?? ROOT);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { organizationId, projectId } = scope;
 
-  const handleOpenChange = async (next: boolean) => {
-    if (pending) return;
-    onOpenChange(next);
-    if (!next) return;
-    setTarget(folder.parentId ?? ROOT);
-    setError(null);
-    setOptions(null);
-    const res = await folderApi(scope, "?all=true");
-    if (res.error) {
-      setError(res.error);
-      return;
-    }
-    setOptions(buildFolderOptions(res.folders as FolderNode[], folder.id));
+  useEffect(() => {
+    let active = true;
+    folderApi({ organizationId, projectId }, "?all=true").then((res) => {
+      if (!active) return;
+      if (res.error) setError(res.error);
+      else setOptions(buildFolderOptions(res.folders as FolderNode[], folder.id));
+    });
+    return () => {
+      active = false;
+    };
+  }, [organizationId, projectId, folder.id]);
+
+  const handleOpenChange = (next: boolean) => {
+    if (!pending) onOpenChange(next);
   };
 
   const unchanged = target === (folder.parentId ?? ROOT);
@@ -234,7 +237,7 @@ function MoveFolderDialog({
               <SelectTrigger id="move-target">
                 <SelectValue />
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent className="max-w-(--radix-select-trigger-width)">
                 <SelectItem value={ROOT}>Project root</SelectItem>
                 {options?.map((option) => (
                   <SelectItem key={option.id} value={option.id} disabled={option.disabled}>
@@ -329,20 +332,24 @@ export function FolderRowActions({ organizationId, projectId, folder }: Scope & 
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <FolderNameDialog
-        open={dialog === "rename"}
-        onOpenChange={(open) => setDialog(open ? "rename" : null)}
-        title="Rename folder"
-        initialName={folder.name}
-        submitLabel="Rename folder"
-        onSubmit={rename}
-      />
-      <MoveFolderDialog
-        scope={scope}
-        folder={folder}
-        open={dialog === "move"}
-        onOpenChange={(open) => setDialog(open ? "move" : null)}
-      />
+      {dialog === "rename" && (
+        <FolderNameDialog
+          open
+          onOpenChange={(open) => setDialog(open ? "rename" : null)}
+          title="Rename folder"
+          initialName={folder.name}
+          submitLabel="Rename folder"
+          onSubmit={rename}
+        />
+      )}
+      {dialog === "move" && (
+        <MoveFolderDialog
+          scope={scope}
+          folder={folder}
+          open
+          onOpenChange={(open) => setDialog(open ? "move" : null)}
+        />
+      )}
       <ConfirmDialog
         open={dialog === "delete"}
         onOpenChange={(open) => setDialog(open ? "delete" : null)}
