@@ -14,6 +14,8 @@ export default defineConfig({
   testDir: "tests",
   // The web server is `next dev`: the first visit to each page compiles it, which can take seconds.
   expect: { timeout: 15_000 },
+  // Some tests sign up three users through the UI.
+  timeout: 90_000,
   use: { baseURL: WEB_URL, trace: "retain-on-failure" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: [

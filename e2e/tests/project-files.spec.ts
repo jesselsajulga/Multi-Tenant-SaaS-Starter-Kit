@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test, expect, type Locator, type Page } from "@playwright/test";
-import { newUser, createWorkspace, createProject } from "./helpers";
+import { newUser, createWorkspace, createProject, inviteAndAccept } from "./helpers";
 
 const fixture = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "fixtures", "hello.txt");
 
@@ -103,4 +103,27 @@ test("long names wrap in Move and Delete dialogs", async ({ browser }) => {
   const remove = page.getByRole("dialog");
   await expectInsideViewport(page, remove);
   await expectWithin(remove.getByRole("heading"), remove);
+});
+
+test("folder deleted while a member views it shows Folder not found", async ({ browser }) => {
+  const owner = await newUser(browser, "del-owner");
+  const orgId = await createWorkspace(owner.page, `Shared ${Date.now()}`);
+  await createProject(owner.page, orgId, `Shared project ${Date.now()}`);
+  const projectRoot = owner.page.url();
+  await newFolder(owner.page, "Shared folder");
+
+  const member = await newUser(browser, "del-member");
+  await inviteAndAccept(owner, member, orgId);
+  await member.page.goto(projectRoot);
+  await member.page.getByRole("link", { name: "Shared folder", exact: true }).click();
+  await expect(member.page).toHaveURL(/\?folder=/);
+  const folderUrl = member.page.url();
+
+  await rowAction(owner.page, "Shared folder", "Delete");
+  await owner.page.getByRole("button", { name: "Delete folder" }).click();
+  await expect(owner.page.getByText("This folder is empty")).toBeVisible();
+
+  await member.page.goto(folderUrl);
+  await expect(member.page.getByText("Folder not found")).toBeVisible();
+  await expect(member.page.getByRole("link", { name: "Back to project root" })).toBeVisible();
 });

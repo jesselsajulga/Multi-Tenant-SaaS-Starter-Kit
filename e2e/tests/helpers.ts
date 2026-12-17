@@ -1,4 +1,5 @@
 import { expect, type Browser, type Page } from "@playwright/test";
+import { createInvitation } from "./db";
 
 export const PASSWORD = "e2e-password-123";
 
@@ -52,4 +53,15 @@ export async function createProject(page: Page, orgId: string, name: string): Pr
   await page.getByRole("link", { name }).first().click();
   await expect(page).toHaveURL(new RegExp(`/projects/${UUID}`));
   return page.url().match(new RegExp(`/projects/(${UUID})`))![1];
+}
+
+type SignedIn = { page: Page; email: string };
+
+// The owner invites the member, who accepts through the invitation link.
+export async function inviteAndAccept(owner: SignedIn, member: SignedIn, orgId: string): Promise<void> {
+  const token = await createInvitation({ organizationId: orgId, email: member.email, inviterEmail: owner.email });
+  await member.page.goto(`/invitations/accept?token=${token}`);
+  await member.page.getByRole("button", { name: "Accept Invitation" }).click();
+  await member.page.getByRole("button", { name: "Go to Dashboard" }).click();
+  await expect(member.page).toHaveURL(/\/organizations/);
 }
