@@ -82,4 +82,65 @@ describe('Invitation emails', () => {
       info.mockRestore();
     });
   });
+
+  describe('resending an invitation', () => {
+    const resend = (id: string, cookies = owner.cookies, org = orgId) =>
+      request(app.server).post(`/organizations/${org}/invitations/${id}/resend`).set('Cookie', cookies);
+
+    async function invited() {
+      const email = `resend-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@example.com`;
+      const res = await invite(email);
+      const token = tokenFrom(sent.mock.calls[0][0].text)!;
+      sent.mockClear();
+      return { id: res.body.invitationId as string, email, token };
+    }
+
+    it('sends a new link, retires the old one and restarts the 7 days', async () => {
+      const { id, email, token: oldToken } = await invited();
+      await prisma.organizationInvitation.update({ where: { id }, data: { expiresAt: new Date(Date.now() - 1000) } });
+
+      const res = await resend(id);
+
+      expect(res.status).toBe(200);
+      expect(res.body.emailSent).toBe(true);
+      expect(sent).toHaveBeenCalledTimes(1);
+      expect(sent.mock.calls[0][0].to).toBe(email);
+      const newToken = tokenFrom(sent.mock.calls[0][0].text)!;
+      expect(newToken).not.toBe(oldToken);
+      expect((await verify(newToken)).body.status).toBe('PENDING');
+      expect((await verify(oldToken)).status).toBe(404);
+
+      const row = await prisma.organizationInvitation.findUniqueOrThrow({ where: { id } });
+      const days = (row.expiresAt.getTime() - Date.now()) / 86_400_000;
+      expect(days).toBeGreaterThan(6.9);
+      expect(days).toBeLessThanOrEqual(7);
+      expect(await prisma.auditLog.count({ where: { action: 'MEMBER_INVITATION_RESENT', resourceId: id } })).toBe(1);
+    });
+
+    it('only owners can resend', async () => {
+      const { id } = await invited();
+      const member = await createTestUser(app, 'resend-member');
+      await prisma.organizationMember.create({ data: { organizationId: orgId, userId: member.userId, role: 'MEMBER' } });
+
+      expect((await resend(id, member.cookies)).status).toBe(403);
+      expect(sent).not.toHaveBeenCalled();
+    });
+
+    it("cannot resend another workspace's invitation", async () => {
+      const { id } = await invited();
+      const otherOwner = await createTestUser(app, 'resend-other');
+      const otherOrg = (await createTestOrg(app, otherOwner.cookies, 'Other Org')).organization.id;
+
+      expect((await resend(id, otherOwner.cookies, otherOrg)).status).toBe(404);
+      expect(sent).not.toHaveBeenCalled();
+    });
+
+    it('only pending invitations can be resent', async () => {
+      const { id } = await invited();
+      await request(app.server).delete(`/organizations/${orgId}/invitations/${id}`).set('Cookie', owner.cookies).expect(200);
+
+      expect((await resend(id)).status).toBe(409);
+      expect(sent).not.toHaveBeenCalled();
+    });
+  });
 });

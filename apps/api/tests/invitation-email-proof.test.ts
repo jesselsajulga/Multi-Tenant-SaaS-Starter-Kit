@@ -156,5 +156,4 @@ describe('Invitation acceptance requires proof of email ownership', () => {
     expect(res.status).toBe(404);
     expect(await isMember(target.userId)).toBe(false);
   });
-
 });

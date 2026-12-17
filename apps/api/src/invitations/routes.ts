@@ -288,6 +288,76 @@ export async function invitationRoutes(app: FastifyInstance) {
     }
   });
 
+  // POST /organizations/:organizationId/invitations/:id/resend
+  // A new link and a fresh 7 days; the previous link stops working.
+  app.post("/organizations/:organizationId/invitations/:id/resend", { config: { rateLimit: invitationEmailRateLimit } }, async (request, reply) => {
+    const auth = await authenticateRequest(request);
+    if (!auth) {
+      return reply.status(401).send({ error: "Unauthorized" });
+    }
+
+    const { organizationId, id } = request.params as { organizationId: string; id: string };
+
+    const access = await authorizeOrganizationAccess(organizationId, auth.user.id, "OWNER");
+    if (access.error || !access.tenantPrisma) {
+      return reply.status(access.status).send({ error: access.error, code: access.code });
+    }
+
+    // RLS scopes this to the workspace: another workspace's invitation is not found.
+    const invitation = await access.tenantPrisma.organizationInvitation.findUnique({ where: { id } });
+    if (!invitation) {
+      return reply.status(404).send({ error: "Invitation not found" });
+    }
+
+    const org = await prisma.organization.findUnique({
+      where: { id: organizationId },
+      select: { name: true }
+    });
+
+    const rawToken = crypto.randomBytes(32).toString("hex");
+    const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
+    const expiresAt = new Date();
+    expiresAt.setDate(expiresAt.getDate() + 7);
+
+    try {
+      await access.tenantPrisma.$transaction(async (tx) => {
+        // Conditional update: an invitation accepted or revoked meanwhile is left alone.
+        const result = await tx.organizationInvitation.updateMany({
+          where: { id, status: "PENDING" },
+          data: { tokenHash, expiresAt }
+        });
+        if (result.count === 0) {
+          throw new Error("ALREADY_PROCESSED");
+        }
+
+        await createAuditLog(tx, {
+          organizationId,
+          actorId: auth.user.id,
+          actorSnapshot: { email: auth.user.email },
+          action: "MEMBER_INVITATION_RESENT",
+          resourceType: "OrganizationInvitation",
+          resourceId: id,
+          metadata: { invitedEmail: invitation.email }
+        });
+      });
+    } catch (err: any) {
+      if (err.message === "ALREADY_PROCESSED") {
+        return reply.status(409).send({ error: "Only PENDING invitations can be resent" });
+      }
+      throw err;
+    }
+
+    const emailSent = await emailInvitation(app, {
+      to: invitation.email,
+      workspaceName: org?.name || "a workspace",
+      inviterEmail: auth.user.email,
+      rawToken,
+      expiresAt,
+    });
+
+    return reply.status(200).send({ message: emailSent ? "Invitation resent" : "New link created, but the email could not be sent", emailSent });
+  });
+
   // GET /invitations/received (Recipient inbox query, user-scoped RLS)
   app.get("/invitations/received", async (request, reply) => {
     const auth = await authenticateRequest(request);
