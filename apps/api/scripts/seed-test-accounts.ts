@@ -17,6 +17,7 @@ async function main() {
       data: {
         email: ownerEmail,
         passwordHash: ownerPasswordHash,
+        emailVerifiedAt: new Date(),
       },
     });
     console.log(`Created owner user: ${ownerEmail}`);
@@ -35,6 +36,7 @@ async function main() {
       data: {
         email: memberEmail,
         passwordHash: memberPasswordHash,
+        emailVerifiedAt: new Date(),
       },
     });
     console.log(`Created member user: ${memberEmail}`);

@@ -123,7 +123,7 @@ describe('Invitation emails', () => {
       await prisma.organizationMember.create({ data: { organizationId: orgId, userId: member.userId, role: 'MEMBER' } });
 
       expect((await resend(id, member.cookies)).status).toBe(403);
-      expect(sent).not.toHaveBeenCalled();
+      expect(sent.mock.calls.filter(([message]) => tokenFrom(message.text))).toEqual([]);
     });
 
     it("cannot resend another workspace's invitation", async () => {
@@ -132,7 +132,7 @@ describe('Invitation emails', () => {
       const otherOrg = (await createTestOrg(app, otherOwner.cookies, 'Other Org')).organization.id;
 
       expect((await resend(id, otherOwner.cookies, otherOrg)).status).toBe(404);
-      expect(sent).not.toHaveBeenCalled();
+      expect(sent.mock.calls.filter(([message]) => tokenFrom(message.text))).toEqual([]);
     });
 
     it('only pending invitations can be resent', async () => {
@@ -140,7 +140,7 @@ describe('Invitation emails', () => {
       await request(app.server).delete(`/organizations/${orgId}/invitations/${id}`).set('Cookie', owner.cookies).expect(200);
 
       expect((await resend(id)).status).toBe(409);
-      expect(sent).not.toHaveBeenCalled();
+      expect(sent.mock.calls.filter(([message]) => tokenFrom(message.text))).toEqual([]);
     });
   });
 });

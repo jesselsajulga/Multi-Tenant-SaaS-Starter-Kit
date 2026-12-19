@@ -24,6 +24,7 @@ const EXPECTED_TABLE_PRIVILEGES: Record<string, string[]> = {
   Organization: [],
   User: [],
   // No access.
+  EmailToken: [],
   Identity: [],
   OrganizationMember: [],
   OrganizationSsoConnection: [],

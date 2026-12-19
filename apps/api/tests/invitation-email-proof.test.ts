@@ -94,6 +94,8 @@ describe('Invitation acceptance requires proof of email ownership', () => {
 
     expect(res.status).toBe(200);
     expect(await isMember(recipient.userId)).toBe(true);
+    const me = await request(app.server).get('/auth/me').set('Cookie', recipient.cookies);
+    expect(me.body.user.emailVerified).toBe(true);
   });
 
   it('the token does not work for an account with a different email', async () => {
