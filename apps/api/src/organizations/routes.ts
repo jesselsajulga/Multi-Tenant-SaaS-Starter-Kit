@@ -13,6 +13,12 @@ export async function organizationRoutes(app: FastifyInstance) {
     if (!auth) {
       return reply.status(401).send({ error: "Unauthorized" });
     }
+    if (!auth.user.emailVerifiedAt) {
+      return reply.status(403).send({
+        error: "Verify your email address before creating a workspace.",
+        code: "EMAIL_VERIFICATION_REQUIRED",
+      });
+    }
 
     const result = createOrganizationSchema.safeParse(request.body);
     if (!result.success) {

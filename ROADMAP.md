@@ -6,7 +6,7 @@ clone, configure and deploy, with tenant isolation they can trust.
 **Scope:** a *starter kit*: auth, workspaces, teams, billing, projects and files, done properly.
 Product features (tasks, timelines, links) are optional extras, decided at the end.
 
-Last updated 2026-12-17. Reviewed 2026-12-16 against the code, 54 commits (2026-08-22 → 2026-12-09), 29 migrations,
+Last updated 2026-12-19. Reviewed 2026-12-16 against the code, 54 commits (2026-08-22 → 2026-12-09), 29 migrations,
 49 API routes and 17 web pages. Status: `[x]` done and verified, `[~]` partly done, `[ ]` not started.
 
 ---
@@ -26,8 +26,8 @@ Last updated 2026-12-17. Reviewed 2026-12-16 against the code, 54 commits (2026-
 **Rules of the road:** tests never run against the dev database unguarded (see CLAUDE.md);
 security fixes come before features that build on them; one phase at a time.
 
-**You are here:** Phases 8 and 9 done; Phase 5 invitation emails done (Mailpit locally) →
-next: Phase 2 verification and password-reset emails on the same sender, or Phase 3 roles.
+**You are here:** Phases 8 and 9 done; Phase 5 emails and Phase 2 email verification, password
+reset and change done (Mailpit locally) → next: Phase 3 database roles.
 
 ---
 
@@ -66,8 +66,14 @@ passes and the privilege migration. One accident loses it.
 - [x] Google SSO with state + PKCE; verified-email requirement; email normalization
 - [x] Rate limiting on login, register and invitation token routes
 - [x] Open-redirect protection on login/signup return paths
-- [ ] Email verification at password sign-up (needs Phase 5 email)
-- [ ] Password reset and password change (none exist); revoke other sessions on change
+- [x] Email verification at password sign-up: unverified users cannot create a workspace,
+      invite or see in-app invitations; banner with resend; the link needs a session for the same account
+      (`tests/account-emails.test.ts`, browser `account-emails.spec.ts`)
+- [x] Password reset by email (signs out every session) and password change on `/account` (signs out
+      the others); same tests
+- [ ] Email the user when their password changes
+- [ ] Cooldown per address on verification and reset emails (limits are per IP; many IPs can still
+      flood one inbox)
 - [ ] SSO account linking for an existing password account (API throws, no UI flow)
 - [x] Show SSO and auth errors on the login page: every failed Google callback redirects to
       `/login?error=<code>` (cancelled, failed, account exists, email not verified) instead of a JSON
@@ -104,7 +110,7 @@ passes and the privilege migration. One accident loses it.
 - [x] Invitation emails with the token link and expiry date; Resend (new link, fresh 7 days,
       old link dead); send failure keeps the invitation and the UI says so; rate limited
       (`tests/invitation-emails.test.ts`, `email.test.ts`, browser `invitation-email.spec.ts`)
-- [ ] Verification and password-reset emails (unblocks Phase 2 items)
+- [x] Verification and password-reset emails (Phase 2)
 - [x] Invitation errors: accept/decline already show the API's `EMAIL_VERIFICATION_REQUIRED`
       message; no live page hides invitations from unverified accounts
 - [ ] Member removal still logs a "Simulated Email" line with the removed member's address
@@ -181,7 +187,7 @@ passes and the privilege migration. One accident loses it.
 ## Phase 10 — Workspace administration and account UI
 
 - [~] Team page, settings, notifications exist; review against the new invitation rules
-- [ ] Profile and account settings; password change; account deletion
+- [~] Account settings: `/account` with password change done; profile and account deletion left
 - [~] Member and invitation management polish: resend and expired labels done (Phase 5); pending
       list and error review left
 - [ ] Remove dev leftovers: `/test-modal` page, ad-hoc `test-*.ts`, `clear.ts`, `verify-*` scripts

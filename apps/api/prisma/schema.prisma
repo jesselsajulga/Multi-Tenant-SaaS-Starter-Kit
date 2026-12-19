@@ -13,17 +13,20 @@ datasource db {
 }
 
 model User {
-  id           String   @id @default(uuid())
-  email        String   @unique
-  passwordHash String?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id              String    @id @default(uuid())
+  email           String    @unique
+  passwordHash    String?
+  // Set once the user proves they own the email: verification link, password reset or Google.
+  emailVerifiedAt DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   sessions        Session[]
   memberships     OrganizationMember[]
   invitationsSent OrganizationInvitation[]
   auditLogs       AuditLog[]
   identities      Identity[]
+  emailTokens     EmailToken[]
   notifications   Notification[]
   uploadedFiles   File[]
 }
@@ -61,6 +64,20 @@ model OrganizationSsoConnection {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@unique([organizationId, provider])
+}
+
+// An emailed one-time link. One per user and purpose: a new link replaces the old one.
+model EmailToken {
+  id        String   @id @default(uuid())
+  userId    String
+  purpose   String // "VERIFY_EMAIL" or "RESET_PASSWORD"
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, purpose])
 }
 
 model Session {
@@ -153,12 +170,12 @@ enum StorageCleanupStatus {
 }
 
 model File {
-  id             String   @id @default(uuid())
-  name           String
-  originalName   String
-  mimeType       String
-  size           BigInt
-  storageKey     String   @unique
+  id           String @id @default(uuid())
+  name         String
+  originalName String
+  mimeType     String
+  size         BigInt
+  storageKey   String @unique
 
   organizationId String
   projectId      String
@@ -166,8 +183,8 @@ model File {
   uploadedById   String?
   status         FileStatus @default(PENDING)
 
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   project    Project @relation(fields: [projectId, organizationId], references: [id, organizationId], onDelete: Cascade)
   folder     Folder? @relation(fields: [folderId], references: [id], onDelete: SetNull)
@@ -179,22 +196,22 @@ model File {
 }
 
 model StorageCleanupJob {
-  id             String               @id @default(uuid())
-  storageKey     String               @unique
+  id             String @id @default(uuid())
+  storageKey     String @unique
   bucket         String
   organizationId String
   projectId      String
 
-  status         StorageCleanupStatus @default(PENDING)
-  attempts       Int                  @default(0)
-  lastError      String?
-  nextAttemptAt  DateTime             @default(now())
-  lockedAt       DateTime?
-  lockToken      String?              @unique
-  completedAt    DateTime?
+  status        StorageCleanupStatus @default(PENDING)
+  attempts      Int                  @default(0)
+  lastError     String?
+  nextAttemptAt DateTime             @default(now())
+  lockedAt      DateTime?
+  lockToken     String?              @unique
+  completedAt   DateTime?
 
-  createdAt      DateTime             @default(now())
-  updatedAt      DateTime             @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([status, nextAttemptAt])
   @@index([organizationId, projectId])

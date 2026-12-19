@@ -19,8 +19,8 @@ export async function resolveIdentityToUser(profile: IdentityProfile, providerNa
     return existingIdentity.user;
   }
 
-  // An Identity is the app's proof that the user owns this email (invitations rely
-  // on it), so only an email the provider has verified may create one.
+  // An SSO account starts with a verified email (invitations rely on it), so only an
+  // email the provider has verified may create one.
   if (!profile.emailVerified) {
     throw new Error("EMAIL_NOT_VERIFIED");
   }
@@ -45,6 +45,7 @@ export async function resolveIdentityToUser(profile: IdentityProfile, providerNa
     data: {
       email,
       passwordHash: null, // SSO-only user, no local password
+      emailVerifiedAt: new Date(),
       identities: {
         create: {
           provider: providerName,

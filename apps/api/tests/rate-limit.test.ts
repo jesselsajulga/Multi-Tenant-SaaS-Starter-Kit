@@ -42,6 +42,26 @@ describe('Rate limiting', () => {
     expect((await login(email)).status).toBe(429);
   });
 
+  it('limits password reset emails per address', async () => {
+    const forgot = (email: string) => request(app.server).post('/auth/forgot-password').send({ email });
+    const email = `reset-${randomUUID()}@example.com`;
+    for (let i = 0; i < 5; i++) {
+      expect((await forgot(email)).status).toBe(200);
+    }
+
+    expect((await forgot(email)).status).toBe(429);
+    expect((await forgot(`other-${randomUUID()}@example.com`)).status).toBe(200);
+  });
+
+  it('limits verification resends whatever the body says', async () => {
+    let last = 0;
+    for (let i = 0; i < 6; i++) {
+      last = (await request(app.server).post('/auth/verify-email/resend').send({ email: `${i}@example.com` })).status;
+    }
+
+    expect(last).toBe(429);
+  });
+
   it('limits invitation token checks per client', async () => {
     let last = 0;
     for (let i = 0; i < 31; i++) {

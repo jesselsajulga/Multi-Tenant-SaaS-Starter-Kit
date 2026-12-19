@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { prisma, getUserPrisma } from "../db.js";
 import { authenticateRequest } from "../auth/authenticate.js";
 import { authorizeOrganizationAccess } from "../auth/authorize";
+import { markEmailVerified } from "../auth/email-tokens";
 import { createInvitationSchema, processInvitationSchema, verifyInvitationQuerySchema } from "./schema";
 import crypto from "crypto";
 import { createAuditLog } from "../audit/logger";
@@ -11,13 +12,12 @@ import { sendEmail } from "../email/transport";
 import { invitationEmail } from "../email/invitation";
 import { safeErrorSummary } from "../storage/safe-error";
 
-// Sign-up never confirms an email address, so matching emails is not proof of
-// ownership. In-app invitation access (inbox, notifications, accept/decline by id)
-// needs a verified email: a Google sign-in, since SSO only creates an Identity for a
-// verified email (resolveIdentityToUser). Everyone else uses the emailed token link,
-// which proves ownership by itself.
+// Anyone can sign up with any address, so matching emails is not proof of ownership. In-app
+// invitation access (inbox, notifications, accept/decline by id) needs a verified email:
+// the verification link, a password reset, or a Google sign-in. Everyone else uses the
+// emailed token link, which proves ownership by itself.
 async function hasVerifiedEmail(userId: string): Promise<boolean> {
-  return (await prisma.identity.count({ where: { userId } })) > 0;
+  return (await prisma.user.count({ where: { id: userId, emailVerifiedAt: { not: null } } })) > 0;
 }
 
 // Sent after the invitation is saved: a failure leaves it in place for a resend.
@@ -49,6 +49,12 @@ const EMAIL_VERIFICATION_REQUIRED = {
   code: "EMAIL_VERIFICATION_REQUIRED",
 };
 
+// Inviting sends email in the owner's name, so the owner's own address must be real.
+const VERIFY_BEFORE_INVITING = {
+  error: "Verify your email address before inviting people.",
+  code: "EMAIL_VERIFICATION_REQUIRED",
+};
+
 export async function invitationRoutes(app: FastifyInstance) {
   // POST /organizations/:organizationId/invitations
   app.post("/organizations/:organizationId/invitations", { config: { rateLimit: invitationEmailRateLimit } }, async (request, reply) => {
@@ -63,6 +69,10 @@ export async function invitationRoutes(app: FastifyInstance) {
     const access = await authorizeOrganizationAccess(organizationId, auth.user.id, "OWNER");
     if (access.error || !access.tenantPrisma) {
       return reply.status(access.status).send({ error: access.error, code: access.code });
+    }
+
+    if (!auth.user.emailVerifiedAt) {
+      return reply.status(403).send(VERIFY_BEFORE_INVITING);
     }
 
     const result = createInvitationSchema.safeParse(request.body);
@@ -301,6 +311,10 @@ export async function invitationRoutes(app: FastifyInstance) {
     const access = await authorizeOrganizationAccess(organizationId, auth.user.id, "OWNER");
     if (access.error || !access.tenantPrisma) {
       return reply.status(access.status).send({ error: access.error, code: access.code });
+    }
+
+    if (!auth.user.emailVerifiedAt) {
+      return reply.status(403).send(VERIFY_BEFORE_INVITING);
     }
 
     // RLS scopes this to the workspace: another workspace's invitation is not found.
@@ -647,6 +661,9 @@ export async function invitationRoutes(app: FastifyInstance) {
             role: "MEMBER" // as per phase 4.2.1 hardcoding, invitations grant MEMBER
           }
         });
+
+        // The link was emailed to this user's own address, so opening it proves they own it.
+        await markEmailVerified(tx, auth.user);
 
         await createAuditLog(tx, {
           organizationId: invitation.organizationId,

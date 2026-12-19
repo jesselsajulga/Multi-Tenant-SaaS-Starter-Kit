@@ -30,7 +30,7 @@ let transporter: Transporter | undefined;
 
 export function assertEmailConfigured(): void {
   if (process.env.NODE_ENV === "production" && !process.env.SMTP_HOST) {
-    throw new Error("SMTP_HOST must be set in production: invitation emails cannot be sent.");
+    throw new Error("SMTP_HOST must be set in production: emails cannot be sent.");
   }
 }
 

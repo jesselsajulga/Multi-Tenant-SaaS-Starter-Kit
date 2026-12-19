@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import type { SessionData } from "@/lib/auth";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -10,7 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { LogOut } from "lucide-react";
+import { LogOut, Settings } from "lucide-react";
 
 export function UserMenu({ session }: { session: SessionData }) {
   const initial = session.user.email.substring(0, 1).toUpperCase();
@@ -47,6 +48,13 @@ export function UserMenu({ session }: { session: SessionData }) {
         
         <DropdownMenuSeparator />
         
+        <DropdownMenuItem asChild className="cursor-pointer">
+          <Link href="/account" className="flex items-center gap-2">
+            <Settings className="h-4 w-4" aria-hidden="true" />
+            <span>Account settings</span>
+          </Link>
+        </DropdownMenuItem>
+
         <DropdownMenuItem 
           className="text-red-600 focus:bg-red-50 focus:text-red-700 cursor-pointer flex items-center gap-2"
           onSelect={handleSignOut}

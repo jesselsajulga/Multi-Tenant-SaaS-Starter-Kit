@@ -168,6 +168,15 @@ This pattern addresses an ESM/NodeNext initialization issue fixed in commit `569
 - Google SSO uses OIDC and PKCE.
 - Preserve state validation, PKCE verification, and redirect validation.
 - Nonce validation is not implemented (see section 12).
+- `User.emailVerifiedAt` is the only proof that a user owns their address (verification or
+  invitation link, password reset or Google). Creating a workspace, sending invitations and in-app invitation
+  access require it. Accepting by emailed link sets it: the link went to that address.
+- Verifying needs a session for the same account. Keep it: otherwise someone can register another
+  person's address and have that person's click verify it.
+- Emailed links live in `EmailToken` (hash only, single use, one per user and purpose; see
+  `src/auth/email-tokens.ts`). A password reset deletes every session; a password change deletes
+  all but the current one.
+- `POST /auth/forgot-password` must answer the same, without waiting, whether or not the account exists.
 
 Never expose passwords, session tokens, invitation tokens, OAuth codes, state values, or secrets through logs or API responses.
 
@@ -243,7 +252,7 @@ Whenever introducing a new tenant-owned table:
 
 Prisma schema declarations do not automatically create the required RLS policies.
 
-`app_user` privileges are least-privilege and owned by migrations (`*_least_privilege_app_user`): table grants only where used, column-only `SELECT` on `User(id, email)` and `Organization(id, name)`, never `TRUNCATE`/`REFERENCES`/`TRIGGER`, and no access to `OrganizationMember`, `Session`, `UsageSyncLog`, `StripeEvent`, `Identity` or `_prisma_migrations`. `db:setup` only creates the role; never `GRANT ALL ON ALL TABLES`. A new table needs its grant in its migration and an entry in `tests/db-privileges.test.ts`, which fails on any table it does not list.
+`app_user` privileges are least-privilege and owned by migrations (`*_least_privilege_app_user`): table grants only where used, column-only `SELECT` on `User(id, email)` and `Organization(id, name)`, never `TRUNCATE`/`REFERENCES`/`TRIGGER`, and no access to `OrganizationMember`, `Session`, `EmailToken`, `UsageSyncLog`, `StripeEvent`, `Identity` or `_prisma_migrations`. `db:setup` only creates the role; never `GRANT ALL ON ALL TABLES`. A new table needs its grant in its migration and an entry in `tests/db-privileges.test.ts`, which fails on any table it does not list.
 
 ## 6. Database and Audit Logging
 

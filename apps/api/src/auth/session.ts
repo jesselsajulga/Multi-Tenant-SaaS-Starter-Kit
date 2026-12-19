@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { prisma } from "../db";
+import type { Prisma } from "../generated/prisma/client";
 
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
 
@@ -11,7 +12,7 @@ function hashSessionToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
-export async function createSession(userId: string) {
+export async function createSession(userId: string, db: Prisma.TransactionClient = prisma) {
   const token = generateSessionToken();
   const tokenHash = hashSessionToken(token);
 
@@ -19,7 +20,7 @@ export async function createSession(userId: string) {
     Date.now() + SESSION_TTL_SECONDS * 1000,
   );
 
-  const session = await prisma.session.create({
+  const session = await db.session.create({
     data: {
       tokenHash,
       userId,
@@ -43,6 +44,7 @@ export async function validateSessionToken(token: string) {
         select: {
           id: true,
           email: true,
+          emailVerifiedAt: true,
           createdAt: true,
           updatedAt: true,
         },

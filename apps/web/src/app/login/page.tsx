@@ -39,6 +39,12 @@ export default async function LoginPage({
 
         <LoginForm />
 
+        <p className="mt-4 text-center text-sm">
+          <Link href="/forgot-password" className="font-medium text-blue-600 hover:text-blue-500">
+            Forgot password?
+          </Link>
+        </p>
+
         <div className="my-6 flex items-center">
           <div className="flex-1 border-t border-zinc-200"></div>
           <span className="px-4 text-xs text-zinc-500">or</span>
