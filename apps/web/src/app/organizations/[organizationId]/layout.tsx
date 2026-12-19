@@ -1,5 +1,6 @@
 import { ReactNode } from "react";
 import { Sidebar } from "@/components/shell/Sidebar";
+import { VerifyEmailBanner } from "@/components/auth/VerifyEmailBanner";
 import { Header } from "@/components/shell/Header";
 import { requireSession, requireOrganizationAccess, getUserOrganizations } from "@/lib/auth";
 
@@ -41,6 +42,7 @@ export default async function OrganizationLayout({ children, params }: Organizat
       }
     >
       <div className="p-4 md:p-8 max-w-6xl mx-auto w-full">
+        {!session.user.emailVerified && <VerifyEmailBanner email={session.user.email} />}
         {children}
       </div>
     </AppShell>

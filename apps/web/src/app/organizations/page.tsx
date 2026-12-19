@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { cookies } from "next/headers";
 import { requireSession, getUserOrganizations } from "@/lib/auth";
+import { VerifyEmailBanner } from "@/components/auth/VerifyEmailBanner";
 import { UserMenu } from "@/components/shell/UserMenu";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { CreateWorkspaceModal } from "@/components/shell/CreateWorkspaceModal";
@@ -63,16 +64,25 @@ export default async function OrganizationsPage({ searchParams }: OrganizationsP
         </div>
       </header>
       <main className="flex-1 flex flex-col items-center justify-center p-8">
+        {!session.user.emailVerified && (
+          <div className="max-w-2xl w-full">
+            <VerifyEmailBanner email={session.user.email} />
+          </div>
+        )}
         {organizations.length === 0 ? (
           <div className="max-w-md w-full bg-white border border-zinc-200 p-8 rounded-lg shadow-sm text-center">
             <h1 className="text-2xl font-semibold mb-2">Welcome to SaaSKit</h1>
             <p className="text-zinc-600 mb-6">
-              You don&apos;t belong to any workspaces yet.
+              {session.user.emailVerified
+                ? "You don't belong to any workspaces yet."
+                : "Open the link in the email we sent you. Then you can create your first workspace."}
             </p>
-            <CreateWorkspaceModal 
-              buttonClassName="w-full rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800 transition-colors"
-              buttonContent="Create a Workspace"
-            />
+            {session.user.emailVerified && (
+              <CreateWorkspaceModal 
+                buttonClassName="w-full rounded-md bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-800 transition-colors"
+                buttonContent="Create a Workspace"
+              />
+            )}
           </div>
         ) : (
           <div className="max-w-2xl w-full">
@@ -101,10 +111,12 @@ export default async function OrganizationsPage({ searchParams }: OrganizationsP
               })}
             </div>
             
-            <CreateWorkspaceModal 
-              buttonClassName="inline-flex items-center gap-2 text-sm font-medium text-zinc-600 hover:text-zinc-900"
-              buttonContent="+ Create Workspace"
-            />
+            {session.user.emailVerified && (
+              <CreateWorkspaceModal 
+                buttonClassName="inline-flex items-center gap-2 text-sm font-medium text-zinc-600 hover:text-zinc-900"
+                buttonContent="+ Create Workspace"
+              />
+            )}
           </div>
         )}
 

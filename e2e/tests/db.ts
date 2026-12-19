@@ -38,3 +38,11 @@ export async function createInvitation(input: {
   if (result.rowCount !== 1) throw new Error(`invitation insert matched no inviter (${input.inviterEmail})`);
   return token;
 }
+
+// For tests that need a verified user but are not about verification.
+export async function markEmailVerified(email: string): Promise<void> {
+  const result = await withTestDatabase((client) =>
+    client.query(`UPDATE "User" SET "emailVerifiedAt" = now() WHERE email = $1`, [email])
+  );
+  if (result.rowCount !== 1) throw new Error(`no user ${email}`);
+}

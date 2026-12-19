@@ -1,5 +1,5 @@
 import { expect, type Browser, type Page } from "@playwright/test";
-import { createInvitation } from "./db";
+import { createInvitation, markEmailVerified } from "./db";
 
 export const PASSWORD = "e2e-password-123";
 
@@ -12,13 +12,16 @@ export async function signIn(page: Page, email: string, password: string): Promi
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page).toHaveURL(/\/organizations/);
+  // The first visits compile this page while every worker waits for it.
+  await expect(page).toHaveURL(/\/organizations/, { timeout: 30_000 });
 }
 
 // A new user in its own browser context (own cookies), signed up through the UI and signed in.
+// Verified unless the test is about verification: creating a workspace requires it.
 export async function newUser(
   browser: Browser,
-  prefix: string
+  prefix: string,
+  { verified = true } = {}
 ): Promise<{ page: Page; email: string; password: string }> {
   const page = await (await browser.newContext()).newPage();
   const email = uniqueEmail(prefix);
@@ -28,6 +31,7 @@ export async function newUser(
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign up", exact: true }).click();
   await expect(page).toHaveURL(/\/login/);
+  if (verified) await markEmailVerified(email);
 
   await signIn(page, email, PASSWORD);
   return { page, email, password: PASSWORD };

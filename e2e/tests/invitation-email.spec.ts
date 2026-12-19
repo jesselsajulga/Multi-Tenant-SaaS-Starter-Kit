@@ -1,30 +1,14 @@
 import { test, expect, type APIRequestContext } from "@playwright/test";
 import { newUser, createWorkspace } from "./helpers";
+import { emailedLinks } from "./mailpit";
 
-// The test API sends through Mailpit (playwright.config.ts); read it over its HTTP API.
-const MAILPIT = "http://localhost:8025";
-
-type MailpitSearch = { messages: { ID: string }[] };
-
-// Accept links in the emails sent to `to`, newest first.
-async function acceptLinks(request: APIRequestContext, to: string): Promise<string[]> {
-  const search = (await (
-    await request.get(`${MAILPIT}/api/v1/search`, { params: { query: `to:"${to}"` } })
-  ).json()) as MailpitSearch;
-  const links: string[] = [];
-  for (const { ID } of search.messages) {
-    const message = (await (await request.get(`${MAILPIT}/api/v1/message/${ID}`)).json()) as { Text: string };
-    const link = /https?:\/\/\S+\/invitations\/accept\?token=[a-f0-9]+/.exec(message.Text)?.[0];
-    if (link) links.push(link);
-  }
-  return links;
-}
+const acceptLinks = (request: APIRequestContext, to: string) => emailedLinks(request, to, "/invitations/accept");
 
 test("an invitation arrives by email; Resend replaces the link; the invitee accepts", async ({ browser, request }) => {
   const owner = await newUser(browser, "mail-owner");
   const workspace = `Emailed ${Date.now()}`;
   const orgId = await createWorkspace(owner.page, workspace);
-  const invitee = await newUser(browser, "mail-invitee");
+  const invitee = await newUser(browser, "mail-invitee", { verified: false });
 
   await owner.page.goto(`/organizations/${orgId}/team`);
   await owner.page.getByRole("button", { name: "Invite Member" }).click();
