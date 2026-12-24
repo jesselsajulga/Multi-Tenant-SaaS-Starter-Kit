@@ -111,13 +111,12 @@ docker compose up -d
 ```
 *This starts a local PostgreSQL 15 container listening on port `5432` with database `saas_starter`.*
 
-### 3. Configure Backend Environment & Database
+### 3. Set Up the Backend & Database
 ```bash
 cd apps/api
-cp .env.example .env
 npm install
 
-# Fill in the settings file (its comments explain each value), then create the database roles
+# Create the database roles
 npm run db:setup
 
 # Apply Prisma database migrations
@@ -169,7 +168,7 @@ stripe listen --forward-to localhost:4000/api/webhooks/stripe
 | `npm run dev` | Starts API development server with auto-reload (`tsx watch src/server.ts`) |
 | `npm run build` | Compiles TypeScript into `dist/` and patches ESM client references |
 | `npm start` | Runs the compiled production server (`node dist/server.js`) |
-| `npm run db:setup` | Creates the `app_user` role and the API's two logins, with the passwords from the two login settings (migrations grant their permissions) |
+| `npm run db:setup` | Creates the database roles for PostgreSQL RLS (migrations grant their permissions) |
 | `npm test` | Runs complete automated test suite with Vitest (`vitest run`) |
 | `npm run test:watch` | Runs Vitest in interactive watch mode |
 | `npx prisma studio` | Launches Prisma database visualizer UI |
