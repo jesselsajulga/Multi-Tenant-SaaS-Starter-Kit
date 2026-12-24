@@ -18,11 +18,11 @@ export function VerifyEmailBanner({ email }: { email: string }) {
   };
 
   return (
-    <Alert variant="warning" className="mb-6">
-      <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+    <Alert variant="warning" className="@container mb-6">
+      <AlertDescription className="flex flex-col items-center gap-3 text-center @lg:flex-row @lg:justify-between @lg:text-left">
         <span>
           Verify your email to create workspaces and work with others. We sent a link to{" "}
-          <span className="font-medium break-all">{email}</span>.
+          <span className="font-medium wrap-anywhere">{email}</span>.
           <span role="status" className="block">{result}</span>
         </span>
         <Button variant="outline" size="sm" onClick={resend} disabled={sending}>

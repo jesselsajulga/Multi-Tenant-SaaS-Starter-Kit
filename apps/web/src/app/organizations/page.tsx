@@ -65,7 +65,7 @@ export default async function OrganizationsPage({ searchParams }: OrganizationsP
       </header>
       <main className="flex-1 flex flex-col items-center justify-center p-8">
         {!session.user.emailVerified && (
-          <div className="max-w-2xl w-full">
+          <div className={`${organizations.length === 0 ? "max-w-md" : "max-w-2xl"} w-full`}>
             <VerifyEmailBanner email={session.user.email} />
           </div>
         )}
