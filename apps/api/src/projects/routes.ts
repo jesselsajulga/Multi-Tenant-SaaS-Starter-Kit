@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { authenticateRequest } from "../auth/authenticate";
 import { createProjectSchema, updateProjectSchema } from "./schema";
-import { prisma } from "../db";
+import { tenantDb } from "../db";
 import { createAuditLog } from "../audit/logger";
 import { notifyActivity } from "../notifications/service";
 import { authorizeRequest, type Role } from "../auth/authorize";
@@ -183,7 +183,7 @@ export async function projectRoutes(app: FastifyInstance) {
 
     const { id } = request.params as { id: string };
 
-    const deletedProject = await prisma.$transaction(async (tx) => {
+    const deletedProject = await tenantDb.$transaction(async (tx) => {
       // Apply tenant-level database permissions and RLS context.
       await tx.$executeRaw`SET LOCAL ROLE app_user;`;
       await tx.$executeRaw`

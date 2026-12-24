@@ -109,7 +109,8 @@ API tests may use the database configured through `.env`. Some suites write to t
 - Run database integration tests only against a verified disposable test database.
 - Preserve database identity checks, isolation guards, and advisory locks.
 - Use focused test-file and test-name filters when practical.
-- Suites without their own guard (e.g. `files.test.ts`) use `DATABASE_URL`. To keep them off the dev database, set `DATABASE_URL` to the marked test database on the command line; `vitest.config.ts` loads `.env` with dotenv, which does not override variables already set.
+- Suites without their own guard (e.g. `files.test.ts`) use `DATABASE_URL`. To keep them off the dev database, set `DATABASE_URL` to the marked test database on the command line; `vitest.config.ts` loads `.env` with dotenv, which does not override variables already set, and moves the app's two logins onto whatever database `DATABASE_URL` names. Keep that (and the same in `tests/isolated-db.ts` and `e2e/scripts/guard.mjs`): otherwise a test run writes to the dev database.
+- Test setup that the app's logins may not do uses `adminDb` (`tests/admin-db.ts`). Never widen a grant to make a test pass.
 
 The following files in `apps/api` are ad-hoc scripts, not test suites:
 
@@ -190,6 +191,20 @@ subjects.
 
 ## 5. Tenant Isolation, Transactions, and RLS
 
+### Database logins
+
+The API connects as two limited logins (`src/db.ts`), never as the tables' owner:
+
+- `tenantDb` (`TENANT_DATABASE_URL`, login `app_tenant`): workspace data, through `getTenantPrisma`,
+  `getUserPrisma` and the raw transactions below. It holds no privileges itself and does not inherit
+  `app_user`'s, so a query without `SET LOCAL ROLE app_user` fails.
+- `prisma` (`SYSTEM_DATABASE_URL`, login `app_system`): the privileged workflows below. It bypasses RLS,
+  so it has only the table grants those workflows use.
+
+`DATABASE_URL` (the owner) is for migrations and `db:setup` only; do not fall back to it. The server
+refuses to start unless each address connects as its own limited login (`assertLimitedLogins`). Migrations own what the logins may do; `db:setup` sets their passwords.
+Limit: the workspace is chosen by a database setting, so injected SQL on `tenantDb` could still change it.
+
 ### Tenant Prisma
 
 `getTenantPrisma(organizationId)` establishes a transaction-local application role and tenant context for PostgreSQL RLS.
@@ -198,7 +213,7 @@ Use it for ordinary tenant-scoped database operations.
 
 ### Atomic tenant writes using raw transactions
 
-Some tenant workflows require multiple database writes to commit atomically. These use raw `prisma.$transaction()` with the tenant RLS context established inside that same transaction.
+Some tenant workflows require multiple database writes to commit atomically. These use raw `tenantDb.$transaction()` with the tenant RLS context established inside that same transaction.
 
 The established pattern starts with:
 
@@ -229,7 +244,7 @@ The following workflows intentionally execute outside the `app_user` RLS role:
 - Storage cleanup worker operations.
 - Upload-expiry sweep operations.
 
-Do not add `SET LOCAL ROLE app_user` to these workflows. They require their existing privileged database context. Workspace deletion also uses the transaction-local setting `app.allow_organization_deletion`.
+Do not add `SET LOCAL ROLE app_user` to these workflows, and keep them on `prisma` (`app_system`, which cannot become `app_user`). Workspace deletion also uses the transaction-local setting `app.allow_organization_deletion`.
 
 ### Transaction boundaries
 
@@ -259,7 +274,7 @@ Whenever introducing a new tenant-owned table:
 
 Prisma schema declarations do not automatically create the required RLS policies.
 
-`app_user` privileges are least-privilege and owned by migrations (`*_least_privilege_app_user`): table grants only where used, column-only `SELECT` on `User(id, email)` and `Organization(id, name)`, never `TRUNCATE`/`REFERENCES`/`TRIGGER`, and no access to `OrganizationMember`, `Session`, `EmailToken`, `UsageSyncLog`, `StripeEvent`, `Identity` or `_prisma_migrations`. `db:setup` only creates the role; never `GRANT ALL ON ALL TABLES`. A new table needs its grant in its migration and an entry in `tests/db-privileges.test.ts`, which fails on any table it does not list.
+`app_user` privileges are least-privilege and owned by migrations (`*_least_privilege_app_user`): table grants only where used, column-only `SELECT` on `User(id, email)` and `Organization(id, name)`, never `TRUNCATE`/`REFERENCES`/`TRIGGER`, and no access to `OrganizationMember`, `Session`, `EmailToken`, `UsageSyncLog`, `StripeEvent`, `Identity` or `_prisma_migrations`. `app_system`'s grants follow the same rule (`*_limited_database_logins`). `db:setup` only creates the roles and passwords; never `GRANT ALL ON ALL TABLES`. A new table needs its grants in its migration and an entry for each role in `tests/db-privileges.test.ts`, which fails on any table it does not list.
 
 ## 6. Database and Audit Logging
 
@@ -401,7 +416,7 @@ These scripts can change storage ownership or cleanup-job state. Verify the targ
 
 Relevant environment variables include:
 
-- `DATABASE_URL`
+- `DATABASE_URL` — the owner, for migrations and `db:setup`; `TENANT_DATABASE_URL`, `SYSTEM_DATABASE_URL` — the API's logins (section 5).
 - `FRONTEND_URL`
 - `NEXT_PUBLIC_API_URL`
 - `STRIPE_PRICE_PRO`

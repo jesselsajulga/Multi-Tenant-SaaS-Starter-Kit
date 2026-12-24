@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { prisma, getTenantPrisma } from '../src/db';
+import { getTenantPrisma } from '../src/db';
+import { adminDb } from './admin-db';
 import { Pool } from 'pg';
 
 describe('Database Row-Level Security (RLS) Isolation Suite', () => {
@@ -26,17 +27,17 @@ describe('Database Row-Level Security (RLS) Isolation Suite', () => {
     rawPool = new Pool({ connectionString: process.env.DATABASE_URL });
 
     // Seed baseline users and organizations using admin prisma
-    const userA = await prisma.user.create({
+    const userA = await adminDb.user.create({
       data: { email: `rls-user-a-${Date.now()}@example.com` },
     });
     userAId = userA.id;
 
-    const userB = await prisma.user.create({
+    const userB = await adminDb.user.create({
       data: { email: `rls-user-b-${Date.now()}@example.com` },
     });
     userBId = userB.id;
 
-    const orgA = await prisma.organization.create({
+    const orgA = await adminDb.organization.create({
       data: {
         name: 'Tenant Org A',
         members: { create: { userId: userAId, role: 'OWNER' } },
@@ -44,7 +45,7 @@ describe('Database Row-Level Security (RLS) Isolation Suite', () => {
     });
     orgAId = orgA.id;
 
-    const orgB = await prisma.organization.create({
+    const orgB = await adminDb.organization.create({
       data: {
         name: 'Tenant Org B',
         members: { create: { userId: userBId, role: 'OWNER' } },
@@ -147,17 +148,17 @@ describe('Database Row-Level Security (RLS) Isolation Suite', () => {
 
   afterAll(async () => {
     // Clean up all test data with admin client
-    await prisma.$executeRaw`ALTER TABLE "AuditLog" DISABLE TRIGGER trg_prevent_audit_log_mutation;`;
-    await prisma.auditLog.deleteMany({ where: { organizationId: { in: [orgAId, orgBId] } } });
-    await prisma.$executeRaw`ALTER TABLE "AuditLog" ENABLE TRIGGER trg_prevent_audit_log_mutation;`;
+    await adminDb.$executeRaw`ALTER TABLE "AuditLog" DISABLE TRIGGER trg_prevent_audit_log_mutation;`;
+    await adminDb.auditLog.deleteMany({ where: { organizationId: { in: [orgAId, orgBId] } } });
+    await adminDb.$executeRaw`ALTER TABLE "AuditLog" ENABLE TRIGGER trg_prevent_audit_log_mutation;`;
 
-    await prisma.usageEvent.deleteMany({ where: { organizationId: { in: [orgAId, orgBId] } } });
-    await prisma.featureFlag.deleteMany({ where: { organizationId: { in: [orgAId, orgBId] } } });
-    await prisma.subscription.deleteMany({ where: { organizationId: { in: [orgAId, orgBId] } } });
-    await prisma.project.deleteMany({ where: { organizationId: { in: [orgAId, orgBId] } } });
-    await prisma.organizationMember.deleteMany({ where: { organizationId: { in: [orgAId, orgBId] } } });
-    await prisma.organization.deleteMany({ where: { id: { in: [orgAId, orgBId] } } });
-    await prisma.user.deleteMany({ where: { id: { in: [userAId, userBId] } } });
+    await adminDb.usageEvent.deleteMany({ where: { organizationId: { in: [orgAId, orgBId] } } });
+    await adminDb.featureFlag.deleteMany({ where: { organizationId: { in: [orgAId, orgBId] } } });
+    await adminDb.subscription.deleteMany({ where: { organizationId: { in: [orgAId, orgBId] } } });
+    await adminDb.project.deleteMany({ where: { organizationId: { in: [orgAId, orgBId] } } });
+    await adminDb.organizationMember.deleteMany({ where: { organizationId: { in: [orgAId, orgBId] } } });
+    await adminDb.organization.deleteMany({ where: { id: { in: [orgAId, orgBId] } } });
+    await adminDb.user.deleteMany({ where: { id: { in: [userAId, userBId] } } });
 
     await rawPool.end();
   });
@@ -232,7 +233,7 @@ describe('Database Row-Level Security (RLS) Isolation Suite', () => {
       ).rejects.toThrow();
 
       // Verify Project B name is unchanged
-      const adminProjectB = await prisma.project.findUnique({ where: { id: projectBId } });
+      const adminProjectB = await adminDb.project.findUnique({ where: { id: projectBId } });
       expect(adminProjectB?.name).toBe('Project Beta');
     });
 
@@ -245,7 +246,7 @@ describe('Database Row-Level Security (RLS) Isolation Suite', () => {
       ).rejects.toThrow();
 
       // Verify Project B still exists
-      const adminProjectB = await prisma.project.findUnique({ where: { id: projectBId } });
+      const adminProjectB = await adminDb.project.findUnique({ where: { id: projectBId } });
       expect(adminProjectB).not.toBeNull();
     });
 
@@ -359,7 +360,7 @@ describe('Database Row-Level Security (RLS) Isolation Suite', () => {
 
     it('Even superuser/admin UPDATE on AuditLog is blocked by trigger unless explicitly disabled', async () => {
       await expect(
-        prisma.auditLog.update({
+        adminDb.auditLog.update({
           where: { id: auditLogAId },
           data: { action: 'SUPERUSER_TAMPER' },
         })
@@ -400,7 +401,7 @@ describe('Database Row-Level Security (RLS) Isolation Suite', () => {
   describe('7. Notification & Pre-Membership Invitation Recipient RLS Verification', () => {
     it('app_user with userA context can see only User A notifications and never User B notifications', async () => {
       // Seed notifications for User A and User B using admin prisma
-      const nA = await prisma.notification.create({
+      const nA = await adminDb.notification.create({
         data: {
           userId: userAId,
           type: 'TEST_A',
@@ -408,7 +409,7 @@ describe('Database Row-Level Security (RLS) Isolation Suite', () => {
         },
       });
 
-      const nB = await prisma.notification.create({
+      const nB = await adminDb.notification.create({
         data: {
           userId: userBId,
           type: 'TEST_B',
@@ -440,7 +441,7 @@ describe('Database Row-Level Security (RLS) Isolation Suite', () => {
         await client.query('ROLLBACK;');
       } finally {
         client.release();
-        await prisma.notification.deleteMany({ where: { id: { in: [nA.id, nB.id] } } });
+        await adminDb.notification.deleteMany({ where: { id: { in: [nA.id, nB.id] } } });
       }
     });
 
@@ -450,7 +451,7 @@ describe('Database Row-Level Security (RLS) Isolation Suite', () => {
       const tokenA = crypto.randomBytes(32).toString('hex');
       const tokenB = crypto.randomBytes(32).toString('hex');
 
-      const invOrgA = await prisma.organizationInvitation.create({
+      const invOrgA = await adminDb.organizationInvitation.create({
         data: {
           organizationId: orgAId,
           email: emailRecipient,
@@ -460,7 +461,7 @@ describe('Database Row-Level Security (RLS) Isolation Suite', () => {
         },
       });
 
-      const invOrgB = await prisma.organizationInvitation.create({
+      const invOrgB = await adminDb.organizationInvitation.create({
         data: {
           organizationId: orgBId,
           email: emailRecipient,
@@ -470,7 +471,7 @@ describe('Database Row-Level Security (RLS) Isolation Suite', () => {
         },
       });
 
-      const otherInv = await prisma.organizationInvitation.create({
+      const otherInv = await adminDb.organizationInvitation.create({
         data: {
           organizationId: orgAId,
           email: 'someone-else@example.com',
@@ -497,7 +498,7 @@ describe('Database Row-Level Security (RLS) Isolation Suite', () => {
         await client.query('ROLLBACK;');
       } finally {
         client.release();
-        await prisma.organizationInvitation.deleteMany({
+        await adminDb.organizationInvitation.deleteMany({
           where: { id: { in: [invOrgA.id, invOrgB.id, otherInv.id] } },
         });
       }

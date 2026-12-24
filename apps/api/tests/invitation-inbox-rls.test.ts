@@ -3,6 +3,7 @@ import request from 'supertest';
 import { buildApp } from '../src/app';
 import { FastifyInstance } from 'fastify';
 import { prisma, getUserPrisma } from '../src/db';
+import { adminDb } from './admin-db';
 import { createTestUser, createTestOrg, markEmailVerified, knownInviteToken } from './test-utils';
 import { Pool } from 'pg';
 
@@ -280,7 +281,7 @@ describe('Invitation Response & Persistent Notification Projection Suite (25-Poi
     const crypto = require('crypto');
     const expiredUser = await createTestUser(app, 'expired-user');
     await markEmailVerified(expiredUser.userId);
-    const expiredInvite = await prisma.organizationInvitation.create({
+    const expiredInvite = await adminDb.organizationInvitation.create({
       data: {
         organizationId: orgBId,
         email: expiredUser.email,
@@ -305,7 +306,7 @@ describe('Invitation Response & Persistent Notification Projection Suite (25-Poi
     const crypto = require('crypto');
     const canceledUser = await createTestUser(app, 'canceled-user');
     await markEmailVerified(canceledUser.userId);
-    const canceledInvite = await prisma.organizationInvitation.create({
+    const canceledInvite = await adminDb.organizationInvitation.create({
       data: {
         organizationId: orgBId,
         email: canceledUser.email,
@@ -474,7 +475,7 @@ describe('Invitation Response & Persistent Notification Projection Suite (25-Poi
       expect(notifInDb?.title).toBe('User 3 Secret Notification');
     } finally {
       client.release();
-      await prisma.notification.delete({ where: { id: user3Notif.id } });
+      await adminDb.notification.delete({ where: { id: user3Notif.id } });
     }
   });
 });

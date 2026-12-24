@@ -27,7 +27,8 @@ Last updated 2026-12-24. Reviewed 2026-12-16 against the code, 54 commits (2026-
 security fixes come before features that build on them; one phase at a time.
 
 **You are here:** Phases 8 and 9 done; Phase 5 emails and Phase 2 email verification, password
-reset and change done (Mailpit locally) → next: Phase 3 database roles.
+reset and change done (Mailpit locally) → now: Phase 3 database logins
+(live on dev; CI left).
 
 ---
 
@@ -91,8 +92,13 @@ passes and the privilege migration. One accident loses it.
 - [x] Cross-tenant tests (tenancy, security, inbox RLS suites)
 - [~] Atomic tenant writes: files, project deletion and invitation resend are atomic; invitation
       create/revoke and folder and project create/update still use the non-atomic `tenantPrisma.$transaction`
-- [ ] API connects as a non-superuser login role (today `RESET ROLE` escapes `app_user`)
-- [ ] Separate scoped role for privileged paths (auth, webhooks, deletion) and the worker
+- [~] API connects as non-superuser logins: `app_tenant` for workspace data, `app_system` for auth,
+      webhooks, deletion and the worker, with only the grants each uses. Live on dev; left: green CI on
+      a fresh database
+- [ ] Row policies on `Organization` and `User`, so `app_user` cannot list workspace ids or emails
+- [ ] Billing routes read and create a workspace's `Subscription` through `tenantPrisma` instead of
+      `app_system` (safe today: they filter by the authorized workspace)
+- [ ] `requeue-storage-cleanup-jobs.ts` requires a matching `--database`, as the claim script does
 
 ## Phase 4 — Team, invitations, notifications
 

@@ -1,4 +1,5 @@
 import { Client } from "pg";
+import { onDatabaseOf } from "./db-urls";
 
 // Integration suites that wipe or race on tables must never touch a shared
 // database. They run only when STORAGE_CLEANUP_TEST_DATABASE_URL is set, and
@@ -28,9 +29,9 @@ async function databaseIdentity(connectionString: string) {
     }
 }
 
-// Verifies isolation, takes the suite lock, then points DATABASE_URL at the test
-// database. Call it before importing anything that imports src/db (which reads
-// DATABASE_URL once). Returns the function that releases the suite lock.
+// Verifies isolation, takes the suite lock, then points DATABASE_URL and the app's two logins
+// at the test database. Call it before importing anything that imports src/db (which reads
+// them once). Returns the function that releases the suite lock.
 export async function useIsolatedTestDatabase(): Promise<() => Promise<void>> {
     if (!testDatabaseUrl) {
         throw new Error("STORAGE_CLEANUP_TEST_DATABASE_URL is not set");
@@ -57,6 +58,9 @@ export async function useIsolatedTestDatabase(): Promise<() => Promise<void>> {
     await suiteLock.query("SELECT pg_advisory_lock(hashtextextended('storage-integration-suites', 0))");
 
     process.env.DATABASE_URL = testDatabaseUrl;
+    for (const name of ["TENANT_DATABASE_URL", "SYSTEM_DATABASE_URL"]) {
+        process.env[name] = onDatabaseOf(process.env[name], testDatabaseUrl);
+    }
     return () => suiteLock.end(); // ending the session releases the lock
 }
 

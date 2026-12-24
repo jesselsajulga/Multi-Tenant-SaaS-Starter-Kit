@@ -1,7 +1,7 @@
 import { buildApp } from '../src/app';
 import request from 'supertest';
 import { createTestUser, createTestOrg } from '../tests/test-utils';
-import { prisma } from '../src/db';
+import { adminDb as prisma } from '../tests/admin-db';
 
 async function runThreeUserE2E() {
   const app = buildApp();

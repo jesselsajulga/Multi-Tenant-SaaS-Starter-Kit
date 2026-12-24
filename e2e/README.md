@@ -17,6 +17,9 @@ database `saas_e2e` and bucket `saas-e2e`. Your dev servers on 3000/4000 can kee
    DATABASE_URL="postgresql://USER:PASSWORD@localhost:5433/saas_e2e" npx prisma migrate deploy
    ```
 
+   The API's two logins come from its own settings (`TENANT_DATABASE_URL`, `SYSTEM_DATABASE_URL`);
+   the tests move them onto the test database.
+
 3. In `e2e/`, create a file named `.env` (git-ignored) with one line:
 
    ```

@@ -3,6 +3,7 @@ import request from "supertest";
 import type { FastifyInstance } from "fastify";
 import { buildApp } from "../src/app";
 import { prisma } from "../src/db";
+import { adminDb } from "./admin-db";
 import { uploadWindowClosesAt } from "../src/storage/lifecycle";
 import { createTestUser, createTestOrg } from "./test-utils";
 
@@ -87,7 +88,7 @@ describe("Recursive folder delete", () => {
 
         expect(res.status).toBe(200);
         expect(res.body).toMatchObject({ folderCount: 1, fileCount: 2 });
-        expect(await prisma.folder.findMany({ where: { id: { in: [a, b] } } })).toEqual([]);
+        expect(await adminDb.folder.findMany({ where: { id: { in: [a, b] } } })).toEqual([]);
         expect(await prisma.file.findMany({ where: { id: { in: [f1.id, f2.id] } } })).toEqual([]);
         expect(await prisma.file.findUnique({ where: { id: f3.id } })).not.toBeNull();
     });
@@ -135,7 +136,7 @@ describe("Recursive folder delete", () => {
         const res = await deleteFolder(t, theirs);
 
         expect(res.status).toBe(404);
-        expect(await prisma.folder.findUnique({ where: { id: theirs } })).not.toBeNull();
+        expect(await adminDb.folder.findUnique({ where: { id: theirs } })).not.toBeNull();
         expect(await prisma.file.findUnique({ where: { id: theirFile.id } })).not.toBeNull();
         expect(await prisma.storageCleanupJob.count({ where: { storageKey: theirFile.storageKey } })).toBe(0);
     });

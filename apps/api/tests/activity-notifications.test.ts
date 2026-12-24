@@ -4,6 +4,7 @@ import request from 'supertest';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app';
 import { prisma } from '../src/db';
+import { adminDb } from './admin-db';
 import { notifyActivity } from '../src/notifications/service';
 import { deleteStoredObject } from '../src/storage/service';
 import { createTestUser, createTestOrg } from './test-utils';
@@ -50,7 +51,7 @@ describe('Activity notifications', () => {
     });
 
   const project = async () =>
-    (await prisma.project.create({ data: { name: 'Website', organizationId: orgId } })).id;
+    (await adminDb.project.create({ data: { name: 'Website', organizationId: orgId } })).id;
 
   const upload = (projectId: string, itemName = 'plan.pdf', actor = ana) =>
     notifyActivity(app.log, {
@@ -100,7 +101,7 @@ describe('Activity notifications', () => {
       await prisma.organizationMember.createMany({
         data: people.map((person) => ({ organizationId: org.id, userId: person.id, role: 'MEMBER' as const })),
       });
-      const { id: projectId } = await prisma.project.create({ data: { name: 'Website', organizationId: org.id } });
+      const { id: projectId } = await adminDb.project.create({ data: { name: 'Website', organizationId: org.id } });
 
       await Promise.all(
         Array.from({ length: 12 }, (_, i) =>
@@ -209,7 +210,7 @@ describe('Activity notifications', () => {
     it('creating a folder, and deleting it with its files, is one notification each', async () => {
       const projectId = await project();
       const folderId = await createFolder(projectId, 'Designs');
-      await prisma.file.createMany({
+      await adminDb.file.createMany({
         data: ['a', 'b'].map((name) => ({
           name, originalName: name, mimeType: 'text/plain', size: 10, status: 'READY' as const,
           storageKey: `activity-test/${folderId}/${name}`,

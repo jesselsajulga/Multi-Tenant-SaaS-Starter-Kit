@@ -4,6 +4,7 @@ import { buildApp } from '../src/app';
 import { FastifyInstance } from 'fastify';
 import { createTestUser, createTestOrg } from './test-utils';
 import { prisma } from '../src/db';
+import { adminDb } from './admin-db';
 import { storageBucket } from '../src/storage/client';
 
 describe('Projects API', () => {
@@ -139,7 +140,7 @@ describe('Projects API', () => {
     const storageKey = `${orgId}/${projectId}/test-file`;
 
     // Create a file record before deleting the project.
-    await prisma.file.create({
+    await adminDb.file.create({
       data: {
         name: 'test-file.txt',
         originalName: 'test-file.txt',

@@ -105,7 +105,9 @@ The project uses separate `.env` files for the API and Web applications. Sample 
 
 | Variable | Description | Example / Default |
 | :--- | :--- | :--- |
-| `DATABASE_URL` | PostgreSQL connection string | `postgresql://postgres:password@localhost:5432/saas_starter?schema=public` |
+| `DATABASE_URL` | PostgreSQL owner login, for migrations and `db:setup` only | `postgresql://postgres:password@localhost:5432/saas_starter?schema=public` |
+| `TENANT_DATABASE_URL` | Limited login for workspace data (`app_tenant`) | `postgresql://app_tenant:<password>@localhost:5432/saas_starter?schema=public` |
+| `SYSTEM_DATABASE_URL` | Limited login for sign-in, billing, workspace deletion and the worker (`app_system`) | `postgresql://app_system:<password>@localhost:5432/saas_starter?schema=public` |
 | `FRONTEND_URL` | Base URL of web client for CORS and redirects | `http://localhost:3000` |
 | `STRIPE_SECRET_KEY` | Stripe secret API key | `sk_test_...` |
 | `STRIPE_WEBHOOK_SECRET` | Stripe webhook signing secret | `whsec_...` |
@@ -143,7 +145,7 @@ cd apps/api
 cp .env.example .env
 npm install
 
-# Run database setup to configure the app_user role for PostgreSQL RLS
+# Choose passwords for TENANT_DATABASE_URL and SYSTEM_DATABASE_URL in the settings file, then create the database roles
 npm run db:setup
 
 # Apply Prisma database migrations
@@ -196,7 +198,7 @@ stripe listen --forward-to localhost:4000/api/webhooks/stripe
 | `npm run dev` | Starts API development server with auto-reload (`tsx watch src/server.ts`) |
 | `npm run build` | Compiles TypeScript into `dist/` and patches ESM client references |
 | `npm start` | Runs the compiled production server (`node dist/server.js`) |
-| `npm run db:setup` | Provisions `app_user` database role and permissions for PostgreSQL RLS |
+| `npm run db:setup` | Creates the `app_user` role and the API's two logins, with the passwords from the two login settings (migrations grant their permissions) |
 | `npm test` | Runs complete automated test suite with Vitest (`vitest run`) |
 | `npm run test:watch` | Runs Vitest in interactive watch mode |
 | `npx prisma studio` | Launches Prisma database visualizer UI |
