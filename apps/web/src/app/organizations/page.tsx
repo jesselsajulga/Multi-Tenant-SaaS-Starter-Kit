@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { cookies } from "next/headers";
 import { requireSession, getUserOrganizations } from "@/lib/auth";
 import { VerifyEmailBanner } from "@/components/auth/VerifyEmailBanner";
 import { UserMenu } from "@/components/shell/UserMenu";
@@ -9,24 +8,6 @@ import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { CreateWorkspaceModal } from "@/components/shell/CreateWorkspaceModal";
 
 import { RevocationUrlCleaner } from "@/components/notifications/RevocationUrlCleaner";
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
-
-async function getPendingInvitationsCount(sessionCookie: string): Promise<number> {
-  try {
-    const res = await fetch(`${API_BASE_URL}/invitations/received`, {
-      headers: {
-        Cookie: `session=${sessionCookie}`,
-      },
-      cache: "no-store",
-    });
-    if (!res.ok) return 0;
-    const data = await res.json();
-    return (data.invitations || []).length;
-  } catch {
-    return 0;
-  }
-}
 
 interface OrganizationsPageProps {
   searchParams: Promise<{
@@ -39,17 +20,14 @@ interface OrganizationsPageProps {
 export default async function OrganizationsPage({ searchParams }: OrganizationsPageProps) {
   const session = await requireSession();
   const organizations = await getUserOrganizations();
-  const cookieStore = await cookies();
-  const sessionCookie = cookieStore.get("session")?.value || "";
-  const pendingInvitationsCount = await getPendingInvitationsCount(sessionCookie);
 
   const params = await searchParams;
   const isRevoked = params?.revoked === "1";
   const isDeleted = params?.deleted === "1";
 
-  // If exactly 1 workspace and no pending invitations to review, automatically open it,
+  // If exactly 1 workspace, automatically open it,
   // UNLESS the user was just revoked or ejected from a deleted workspace.
-  if (!isRevoked && !isDeleted && organizations.length === 1 && pendingInvitationsCount === 0) {
+  if (!isRevoked && !isDeleted && organizations.length === 1) {
     redirect(`/organizations/${organizations[0].organization.id}/dashboard`);
   }
 

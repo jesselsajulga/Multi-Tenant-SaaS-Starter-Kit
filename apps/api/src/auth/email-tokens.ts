@@ -5,7 +5,6 @@ import { prisma } from "../db";
 import type { Prisma } from "../generated/prisma/client";
 import { accountEmail, type EmailTokenPurpose } from "../email/account";
 import { sendEmail } from "../email/transport";
-import { createNotification } from "../notifications/service";
 import { safeErrorSummary } from "../storage/safe-error";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -67,26 +66,9 @@ export async function consumeEmailToken(
   return count === 1;
 }
 
-// Invitations are only shown in-app to a verified email, so ones that arrived earlier get
-// their notification now.
-export async function markEmailVerified(tx: Prisma.TransactionClient, user: { id: string; email: string }) {
-  const { count } = await tx.user.updateMany({
-    where: { id: user.id, emailVerifiedAt: null },
+export async function markEmailVerified(tx: Prisma.TransactionClient, userId: string) {
+  await tx.user.updateMany({
+    where: { id: userId, emailVerifiedAt: null },
     data: { emailVerifiedAt: new Date() },
   });
-  if (count === 0) return;
-
-  const invitations = await tx.organizationInvitation.findMany({
-    where: { email: user.email, status: "PENDING", expiresAt: { gt: new Date() } },
-    select: { id: true, inviter: { select: { email: true } }, organization: { select: { name: true } } },
-  });
-  for (const invitation of invitations) {
-    await createNotification(tx, {
-      userId: user.id,
-      type: "MEMBER_INVITATION",
-      title: "Workspace Invitation",
-      message: `${invitation.inviter.email} has invited you to ${invitation.organization.name}.`,
-      invitationId: invitation.id,
-    });
-  }
 }

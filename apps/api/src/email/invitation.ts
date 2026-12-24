@@ -44,3 +44,22 @@ export function invitationEmail(input: {
 
   return { subject: `${inviter} invited you to ${workspace}`, text, html };
 }
+
+export function invitationRevokedEmail(input: {
+  workspaceName: string;
+  inviterEmail: string;
+}): { subject: string; text: string; html: string } {
+  const workspace = oneLine(input.workspaceName);
+  const inviter = oneLine(input.inviterEmail);
+
+  return {
+    subject: `Your invitation to ${workspace} was revoked`,
+    text: `${inviter} revoked your invitation to join the workspace "${workspace}". The link in the earlier email no longer works.`,
+    html: `<!DOCTYPE html>
+<html lang="en">
+  <body style="font-family: system-ui, sans-serif; color: #18181b; line-height: 1.5;">
+    <p><strong>${escapeHtml(inviter)}</strong> revoked your invitation to join the workspace <strong>${escapeHtml(workspace)}</strong>. The link in the earlier email no longer works.</p>
+  </body>
+</html>`,
+  };
+}

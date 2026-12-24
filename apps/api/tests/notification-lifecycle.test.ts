@@ -3,7 +3,7 @@ import request from 'supertest';
 import { buildApp } from '../src/app';
 import { FastifyInstance } from 'fastify';
 import { prisma } from '../src/db';
-import { createTestUser, createTestOrg, markEmailVerified } from './test-utils';
+import { createTestUser, createTestOrg, markEmailVerified, knownInviteToken } from './test-utils';
 
 describe('Complete Access Notification Lifecycle (Workspace & Member Access Changes)', () => {
   let app: FastifyInstance;
@@ -36,38 +36,29 @@ describe('Complete Access Notification Lifecycle (Workspace & Member Access Chan
   let inviteBId: string;
   let inviteCId: string;
 
-  // 1. Invite: User A invites User B -> User B receives MEMBER_INVITATION notification
-  it('1. User A invites User B -> User B receives MEMBER_INVITATION notification', async () => {
+  const notificationsOf = (userId: string) => prisma.notification.count({ where: { userId } });
+
+  // 1. Invite: the email is the only message, even for a verified account
+  it('1. User A invites User B -> User B gets no notification', async () => {
     const res = await request(app.server)
       .post(`/organizations/${orgId}/invitations`)
       .set('Cookie', userA.cookies)
       .send({ email: userB.email });
 
     expect(res.status).toBe(201);
-    expect(res.body.invitationId).toBeDefined();
     inviteBId = res.body.invitationId;
-
-    const notifRes = await request(app.server)
-      .get('/notifications')
-      .set('Cookie', userB.cookies);
-
-    expect(notifRes.status).toBe(200);
-    expect(notifRes.body.unreadCount).toBeGreaterThanOrEqual(1);
-    const notif = notifRes.body.notifications.find((n: any) => n.invitationId === inviteBId);
-    expect(notif).toBeDefined();
-    expect(notif.type).toBe('MEMBER_INVITATION');
-    expect(notif.title).toBe('Workspace Invitation');
-    expect(notif.message).toContain(userA.email);
-    expect(notif.message).toContain(orgName);
+    expect(await notificationsOf(userB.userId)).toBe(0);
   });
 
   // 2. Acceptance: User B accepts -> User A receives WORKSPACE_INVITATION_ACCEPTED notification
-  it('2. User B accepts invite -> User A receives WORKSPACE_INVITATION_ACCEPTED; User B invite notification marked read', async () => {
-    const acceptRes = await request(app.server)
-      .post(`/invitations/${inviteBId}/accept`)
-      .set('Cookie', userB.cookies);
+  it('2. User B accepts invite -> User A receives WORKSPACE_INVITATION_ACCEPTED', async () => {
+    const token = await knownInviteToken(inviteBId);
+    const accept = () =>
+      request(app.server).post('/invitations/accept').set('Cookie', userB.cookies).send({ token });
 
-    expect(acceptRes.status).toBe(200);
+    // Two clicks at once: one joins, the other is refused.
+    const statuses = (await Promise.all([accept(), accept()])).map((res) => res.status).sort();
+    expect(statuses).toEqual([200, 409]);
 
     // User A receives notification
     const userANotifs = await request(app.server)
@@ -82,20 +73,14 @@ describe('Complete Access Notification Lifecycle (Workspace & Member Access Chan
     expect(acceptedNotif.title).toBe('Invitation Accepted');
     expect(acceptedNotif.message).toContain(userB.email);
     expect(acceptedNotif.message).toContain(orgName);
-
-    // User B's invitation notification is marked as read
-    const userBNotifs = await request(app.server)
-      .get('/notifications')
-      .set('Cookie', userB.cookies);
-    const userBInviteNotif = userBNotifs.body.notifications.find((n: any) => n.invitationId === inviteBId);
-    expect(userBInviteNotif?.readAt).not.toBeNull();
   });
 
   // 3. Duplicate Acceptance Prevention: repeated accept does NOT generate duplicate notifications
   it('3. Repeated / concurrent accept calls do not generate duplicate acceptance notifications', async () => {
     const secondAccept = await request(app.server)
-      .post(`/invitations/${inviteBId}/accept`)
-      .set('Cookie', userB.cookies);
+      .post('/invitations/accept')
+      .set('Cookie', userB.cookies)
+      .send({ token: await knownInviteToken(inviteBId) });
 
     expect(secondAccept.status).toBe(409);
 
@@ -110,71 +95,37 @@ describe('Complete Access Notification Lifecycle (Workspace & Member Access Chan
     expect(matchingCount).toBe(1);
   });
 
-  // 4. Revocation: User A invites User C, then revokes -> User C receives WORKSPACE_INVITATION_REVOKED
-  it('4. User A invites User C, then revokes -> User C receives WORKSPACE_INVITATION_REVOKED notification', async () => {
+  // 4. Revocation: told by email only, and the link stops working
+  it('4. User A invites User C, then revokes -> no notification, and the link is dead', async () => {
     const inviteRes = await request(app.server)
       .post(`/organizations/${orgId}/invitations`)
       .set('Cookie', userA.cookies)
       .send({ email: userC.email });
-
     expect(inviteRes.status).toBe(201);
     inviteCId = inviteRes.body.invitationId;
+    const token = await knownInviteToken(inviteCId);
 
-    // User C has unread invite notification
-    const cBefore = await request(app.server)
-      .get('/notifications')
-      .set('Cookie', userC.cookies);
-    const pendingNotif = cBefore.body.notifications.find((n: any) => n.invitationId === inviteCId);
-    expect(pendingNotif).toBeDefined();
-    expect(pendingNotif.readAt).toBeNull();
-
-    // User A revokes invitation
     const revokeRes = await request(app.server)
       .delete(`/organizations/${orgId}/invitations/${inviteCId}`)
       .set('Cookie', userA.cookies);
-
     expect(revokeRes.status).toBe(200);
 
-    // User C checks notifications
-    const cAfter = await request(app.server)
-      .get('/notifications')
-      .set('Cookie', userC.cookies);
-
-    // Revocation notification received
-    const revokedNotif = cAfter.body.notifications.find((n: any) => n.type === 'WORKSPACE_INVITATION_REVOKED');
-    expect(revokedNotif).toBeDefined();
-    expect(revokedNotif.title).toBe('Invitation Revoked');
-    expect(revokedNotif.message).toContain(orgName);
-    expect(revokedNotif.message).toContain(userA.email);
-
-    // Old invitation notification was marked as read
-    const oldNotif = cAfter.body.notifications.find((n: any) => n.id === pendingNotif.id);
-    expect(oldNotif.readAt).not.toBeNull();
-
-    // Old invite can no longer be accepted
+    expect(await notificationsOf(userC.userId)).toBe(0);
     const failAccept = await request(app.server)
-      .post(`/invitations/${inviteCId}/accept`)
-      .set('Cookie', userC.cookies);
+      .post('/invitations/accept')
+      .set('Cookie', userC.cookies)
+      .send({ token });
     expect(failAccept.status).toBe(409);
   });
 
-  // 5. Duplicate Revoke Prevention: repeated revoke does NOT create duplicate revocation notifications
-  it('5. Repeated / concurrent revoke calls do not create duplicate revocation notifications', async () => {
+  // 5. A second revoke is refused
+  it('5. Repeated revoke is refused and creates no notification', async () => {
     const secondRevoke = await request(app.server)
       .delete(`/organizations/${orgId}/invitations/${inviteCId}`)
       .set('Cookie', userA.cookies);
 
     expect(secondRevoke.status).toBe(409);
-
-    const cNotifs = await request(app.server)
-      .get('/notifications')
-      .set('Cookie', userC.cookies);
-
-    const revokeCount = cNotifs.body.notifications.filter(
-      (n: any) => n.type === 'WORKSPACE_INVITATION_REVOKED' && n.invitationId === inviteCId
-    ).length;
-
-    expect(revokeCount).toBe(1);
+    expect(await notificationsOf(userC.userId)).toBe(0);
   });
 
   // 6. Removal: User A removes User B -> User B receives WORKSPACE_MEMBER_REMOVED notification

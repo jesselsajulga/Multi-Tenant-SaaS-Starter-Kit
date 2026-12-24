@@ -169,8 +169,10 @@ This pattern addresses an ESM/NodeNext initialization issue fixed in commit `569
 - Preserve state validation, PKCE verification, and redirect validation.
 - Nonce validation is not implemented (see section 12).
 - `User.emailVerifiedAt` is the only proof that a user owns their address (verification or
-  invitation link, password reset or Google). Creating a workspace, sending invitations and in-app invitation
-  access require it. Accepting by emailed link sets it: the link went to that address.
+  invitation link, password reset or Google). Creating a workspace and sending invitations
+  require it. Accepting by emailed link sets it: the link went to that address.
+- The emailed link is the only way to accept or decline an invitation. Do not add an endpoint that
+  responds by invitation ID.
 - Verifying needs a session for the same account. Keep it: otherwise someone can register another
   person's address and have that person's click verify it.
 - Emailed links live in `EmailToken` (hash only, single use, one per user and purpose; see
@@ -181,7 +183,8 @@ This pattern addresses an ESM/NodeNext initialization issue fixed in commit `569
 Never expose passwords, session tokens, invitation tokens, OAuth codes, state values, or secrets through logs or API responses.
 
 Invitation emails (`src/email/`) are sent after the invitation is saved; a send failure keeps it
-(`emailSent: false`, owner can resend) and logs only `safeErrorSummary`. Never log the accept
+(`emailSent: false`, owner can resend) and logs only `safeErrorSummary`. Revoking sends an email too,
+unless the invitation has expired. Neither creates a notification. Never log the accept
 link or the recipient address. Escape owner-chosen text in email HTML; keep line breaks out of
 subjects.
 

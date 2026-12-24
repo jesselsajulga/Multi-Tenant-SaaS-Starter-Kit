@@ -1,13 +1,23 @@
+import crypto from 'node:crypto';
 import request from 'supertest';
 import { FastifyInstance } from 'fastify';
 
-// The app's proof that the user owns their address, which sending invitations and in-app
-// invitation access require.
+// The app's proof that the user owns their address, which sending invitations requires.
 export async function markEmailVerified(userId: string) {
   // Imported here, never at the top: src/db binds DATABASE_URL when first loaded, and the
   // storage integration suites import this file before switching to the isolated database.
   const { prisma } = await import('../src/db');
   await prisma.user.update({ where: { id: userId }, data: { emailVerifiedAt: new Date() } });
+}
+
+// Gives an invitation a token the test knows, as if read from the email. The real one is only
+// stored as a hash.
+export async function knownInviteToken(invitationId: string): Promise<string> {
+  const { prisma } = await import('../src/db');
+  const token = crypto.randomBytes(32).toString('hex');
+  const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+  await prisma.organizationInvitation.update({ where: { id: invitationId }, data: { tokenHash } });
+  return token;
 }
 
 export async function createTestUser(app: FastifyInstance, prefix: string = 'test') {

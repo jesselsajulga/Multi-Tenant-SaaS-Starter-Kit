@@ -32,20 +32,6 @@ export async function notificationRoutes(app: FastifyInstance) {
         invitationId: true,
         readAt: true,
         createdAt: true,
-        invitation: {
-          select: {
-            id: true,
-            status: true,
-            expiresAt: true,
-            role: true,
-            organization: {
-              select: {
-                id: true,
-                name: true,
-              },
-            },
-          },
-        },
       },
     };
 

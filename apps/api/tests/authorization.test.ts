@@ -71,8 +71,8 @@ describe('Authorization & RBAC', () => {
     });
   });
 
-  describe('Member Removal & Transactional Email Notification', () => {
-    it('should allow OWNER to remove a member and dispatch transactional email informing access revocation', async () => {
+  describe('Member Removal', () => {
+    it('should allow OWNER to remove a member, without logging their address', async () => {
       const logSpy = vi.spyOn(app.log, 'info');
 
       const response = await request(app.server)
@@ -82,15 +82,7 @@ describe('Authorization & RBAC', () => {
       expect(response.status).toBe(200);
       expect(response.body.message).toBe('Member removed successfully');
 
-      // Verify simulated transactional email was dispatched
-      expect(logSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          msg: 'Simulated Email: Workspace Access Revoked',
-          to: expect.stringContaining('@example.com'),
-          workspaceName: expect.stringContaining('RBAC Test Org'),
-          message: expect.stringMatching(/Your access to RBAC Test Org.* has been revoked\./)
-        })
-      );
+      expect(JSON.stringify(logSpy.mock.calls)).not.toContain('@example.com');
 
       // Verify membership was removed in database
       const membership = await prisma.organizationMember.findUnique({

@@ -127,14 +127,6 @@ export async function memberRoutes(app: FastifyInstance) {
       }
     });
 
-    // Send transactional email notification informing user that their access was revoked
-    app.log.info({
-      msg: "Simulated Email: Workspace Access Revoked",
-      to: targetMembership.user.email,
-      workspaceName: targetMembership.organization.name,
-      message: `Your access to ${targetMembership.organization.name} has been revoked.`
-    });
-
     return reply.status(200).send({ message: "Member removed successfully" });
   });
 }

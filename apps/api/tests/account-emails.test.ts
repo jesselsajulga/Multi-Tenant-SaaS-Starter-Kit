@@ -111,21 +111,17 @@ describe('Account emails', () => {
       errors.mockRestore();
     });
 
-    it('shows invitations that were waiting for the address, in-app', async () => {
+    it('does not turn invitations waiting for the address into notifications', async () => {
       const owner = await createTestUser(app, 'waiting-owner');
       const { organization } = await createTestOrg(app, owner.cookies, 'Waiting Org');
       const invitee = await createTestUser(app, 'waiting-invitee');
       const invite = await post(`/organizations/${organization.id}/invitations`, { email: invitee.email }, owner.cookies);
       expect(invite.status).toBe(201);
-      const where = { userId: invitee.userId, invitationId: invite.body.invitationId };
-      expect(await prisma.notification.count({ where })).toBe(0);
 
       const token = await tokenFor(invitee.email, 'verify-email');
       expect((await post('/auth/verify-email', { token }, invitee.cookies)).status).toBe(200);
 
-      expect(await prisma.notification.count({ where })).toBe(1);
-      const accept = await post(`/invitations/${invite.body.invitationId}/accept`, undefined, invitee.cookies);
-      expect(accept.status).toBe(200);
+      expect(await prisma.notification.count({ where: { userId: invitee.userId } })).toBe(0);
     });
 
     it('an unverified user cannot create a workspace until they verify', async () => {
