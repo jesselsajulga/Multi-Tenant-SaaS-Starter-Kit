@@ -7,8 +7,7 @@ import { prisma } from '../src/db';
 import { createTestUser, createTestOrg, markEmailVerified } from './test-utils';
 
 // Sign-up does not verify email addresses. Someone who registers with an invited address
-// must not get into the workspace unless they prove they own it: through the emailed token,
-// or a verified Google sign-in.
+// must not get into the workspace unless they prove they own it, through the emailed token.
 describe('Invitation acceptance requires proof of email ownership', () => {
   let app: FastifyInstance;
   let owner: Awaited<ReturnType<typeof createTestUser>>;
@@ -59,26 +58,18 @@ describe('Invitation acceptance requires proof of email ownership', () => {
   const isMember = async (userId: string) =>
     (await prisma.organizationMember.count({ where: { organizationId: orgId, userId } })) > 0;
 
-  it('an unverified account with the invited email cannot see, accept or decline the invitation in-app', async () => {
-    // The attacker registers the address first, then the owner invites it.
-    const squatter = await createTestUser(app, 'squatter');
-    const inviteId = await invite(squatter.email);
+  it('knowing the invitation id is not enough: there is no in-app way to respond, even verified', async () => {
+    const recipient = await createTestUser(app, 'no-in-app');
+    await markEmailVerified(recipient.userId);
+    const inviteId = await invite(recipient.email);
 
-    expect(await prisma.notification.count({ where: { invitationId: inviteId } })).toBe(0);
+    expect((await request(app.server).get('/invitations/received').set('Cookie', recipient.cookies)).status).toBe(404);
+    for (const action of ['accept', 'decline']) {
+      const res = await request(app.server).post(`/invitations/${inviteId}/${action}`).set('Cookie', recipient.cookies);
+      expect(res.status).toBe(404);
+    }
 
-    const inbox = await request(app.server).get('/invitations/received').set('Cookie', squatter.cookies);
-    expect(inbox.status).toBe(200);
-    expect(inbox.body.invitations).toEqual([]);
-    expect(inbox.body.emailVerificationRequired).toBe(true);
-
-    const accept = await request(app.server).post(`/invitations/${inviteId}/accept`).set('Cookie', squatter.cookies);
-    expect(accept.status).toBe(403);
-    expect(accept.body.code).toBe('EMAIL_VERIFICATION_REQUIRED');
-
-    const decline = await request(app.server).post(`/invitations/${inviteId}/decline`).set('Cookie', squatter.cookies);
-    expect(decline.status).toBe(403);
-
-    expect(await isMember(squatter.userId)).toBe(false);
+    expect(await isMember(recipient.userId)).toBe(false);
     const invitation = await prisma.organizationInvitation.findUnique({ where: { id: inviteId } });
     expect(invitation?.status).toBe('PENDING');
   });
@@ -109,42 +100,45 @@ describe('Invitation acceptance requires proof of email ownership', () => {
     expect(await isMember(other.userId)).toBe(false);
   });
 
-  it('a verified Google account accepts in-app and is notified', async () => {
-    const recipient = await createTestUser(app, 'verified-recipient');
-    await markEmailVerified(recipient.userId);
-    const inviteId = await invite(recipient.email);
-
-    expect(await prisma.notification.count({ where: { invitationId: inviteId, userId: recipient.userId } })).toBe(1);
-
-    const res = await request(app.server).post(`/invitations/${inviteId}/accept`).set('Cookie', recipient.cookies);
-
-    expect(res.status).toBe(200);
-    expect(await isMember(recipient.userId)).toBe(true);
-  });
-
   const revoke = (inviteId: string) =>
     request(app.server).delete(`/organizations/${orgId}/invitations/${inviteId}`).set('Cookie', owner.cookies);
 
-  it('revoking does not notify an unverified account with the invited email', async () => {
-    const squatter = await createTestUser(app, 'revoke-squatter');
-    const inviteId = await invite(squatter.email);
-
-    expect((await revoke(inviteId)).status).toBe(200);
-
-    expect(await prisma.notification.count({ where: { userId: squatter.userId } })).toBe(0);
-  });
-
-  it('revoking notifies a verified account', async () => {
+  it('inviting and revoking create no notification, even for a verified account', async () => {
     const recipient = await createTestUser(app, 'revoke-verified');
     await markEmailVerified(recipient.userId);
     const inviteId = await invite(recipient.email);
 
     expect((await revoke(inviteId)).status).toBe(200);
 
-    const revoked = await prisma.notification.count({
-      where: { userId: recipient.userId, invitationId: inviteId, type: 'WORKSPACE_INVITATION_REVOKED' },
-    });
-    expect(revoked).toBe(1);
+    expect(await prisma.notification.count({ where: { userId: recipient.userId } })).toBe(0);
+  });
+
+  it('accepting and declining at once leaves one outcome, everywhere', async () => {
+    const recipient = await createTestUser(app, 'both');
+    const { token, id } = await inviteWithToken(recipient.email);
+    const respond = (action: string) =>
+      request(app.server).post(`/invitations/${action}`).set('Cookie', recipient.cookies).send({ token });
+
+    const statuses = (await Promise.all([respond('accept'), respond('reject')])).map((res) => res.status);
+
+    expect([...statuses].sort()).toEqual([200, 409]);
+    const accepted = statuses[0] === 200;
+    const { status } = await prisma.organizationInvitation.findUniqueOrThrow({ where: { id } });
+    expect(status).toBe(accepted ? 'ACCEPTED' : 'REJECTED');
+    expect(await isMember(recipient.userId)).toBe(accepted);
+    const declines = await prisma.auditLog.count({ where: { action: 'MEMBER_INVITATION_DECLINED', resourceId: id } });
+    expect(declines).toBe(accepted ? 0 : 1);
+  });
+
+  it('declining twice at once is recorded once', async () => {
+    const recipient = await createTestUser(app, 'twice');
+    const { token, id } = await inviteWithToken(recipient.email);
+    const reject = () => request(app.server).post('/invitations/reject').set('Cookie', recipient.cookies).send({ token });
+
+    const statuses = (await Promise.all([reject(), reject()])).map((res) => res.status).sort();
+
+    expect(statuses).toEqual([200, 409]);
+    expect(await prisma.auditLog.count({ where: { action: 'MEMBER_INVITATION_DECLINED', resourceId: id } })).toBe(1);
   });
 
   it('the direct member-add endpoint no longer exists', async () => {

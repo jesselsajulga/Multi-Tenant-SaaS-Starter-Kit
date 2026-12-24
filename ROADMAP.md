@@ -6,7 +6,7 @@ clone, configure and deploy, with tenant isolation they can trust.
 **Scope:** a *starter kit*: auth, workspaces, teams, billing, projects and files, done properly.
 Product features (tasks, timelines, links) are optional extras, decided at the end.
 
-Last updated 2026-12-19. Reviewed 2026-12-16 against the code, 54 commits (2026-08-22 → 2026-12-09), 29 migrations,
+Last updated 2026-12-24. Reviewed 2026-12-16 against the code, 54 commits (2026-08-22 → 2026-12-09), 29 migrations,
 49 API routes and 17 web pages. Status: `[x]` done and verified, `[~]` partly done, `[ ]` not started.
 
 ---
@@ -99,7 +99,10 @@ passes and the privilege migration. One accident loses it.
 - [x] Invite, verify, accept/decline, revoke; owner removes members; self-leave
 - [x] Acceptance requires proof of email ownership (token or verified Google sign-in)
 - [x] Direct member-add endpoint removed; invitations are the only way in
-- [x] Notification feed with pagination, unread counts, inline invitation actions
+- [x] Notification feed with pagination and unread counts; invitations are answered only through the
+      emailed link
+- [x] Activity notifications: members hear about projects, folders and files that others create,
+      upload or delete; repeats within 10 minutes are grouped (`tests/activity-notifications.test.ts`)
 - [x] Invitation email replaces the simulated log line (Phase 5); the accept link is never logged
 
 ## Phase 5 — Email delivery (new; blocks production invitations)
@@ -113,10 +116,13 @@ passes and the privilege migration. One accident loses it.
 - [x] Verification and password-reset emails (Phase 2)
 - [x] Invitation errors: accept/decline already show the API's `EMAIL_VERIFICATION_REQUIRED`
       message; no live page hides invitations from unverified accounts
-- [ ] Member removal still logs a "Simulated Email" line with the removed member's address
-      (`members/routes.ts`): send a real email or drop the log
-- [ ] Remove unused `InvitationsInboxClient` and `getReceivedInvitations` (`/invitations` redirects
-      to `/notifications`)
+- [x] Revoked invitations send an email (`tests/invitation-emails.test.ts`)
+- [x] Member removal no longer logs a "Simulated Email" line; the member gets a notification
+- [x] In-app inbox, accept and decline removed (`/invitations` still redirects to `/notifications`)
+- [ ] Review follow-ups (2026-12-24): "Revoked, but the email could not be sent" closes after 2 s, easy to
+      miss; `dispatchWorkspaceDeletedNotifications` logs the raw error; the old scripts
+      `scripts/verify-3user-e2e.ts`, `scripts/verify-multi-type.ts` and `test-accept-invitation.ts` in
+      `apps/api` call removed endpoints
 - [ ] Review follow-ups (deferred): an old link can still be accepted at the instant of a resend;
       production does not validate `EMAIL_FROM`; send/resend rate limits are per IP, not per user;
       every row's Resend button has the same accessible name; `e2e/README.md` does not mention

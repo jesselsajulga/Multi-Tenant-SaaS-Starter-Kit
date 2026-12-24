@@ -3,10 +3,10 @@ import request from 'supertest';
 import { buildApp } from '../src/app';
 import { FastifyInstance } from 'fastify';
 import { prisma, getUserPrisma } from '../src/db';
-import { createTestUser, createTestOrg, markEmailVerified } from './test-utils';
+import { createTestUser, createTestOrg, markEmailVerified, knownInviteToken } from './test-utils';
 import { Pool } from 'pg';
 
-describe('Invitation Inbox & Persistent Notification Projection Suite (25-Point Security & RLS Matrix)', () => {
+describe('Invitation Response & Persistent Notification Projection Suite (25-Point Security & RLS Matrix)', () => {
   let app: FastifyInstance;
   let rawPool: Pool;
 
@@ -35,7 +35,6 @@ describe('Invitation Inbox & Persistent Notification Projection Suite (25-Point 
 
     user2 = await createTestUser(app, 'invitee-user2');
     user3 = await createTestUser(app, 'unrelated-user3');
-    // Verified recipients, so these tests cover the in-app flow (see invitation-email-proof.test.ts).
     await markEmailVerified(user2.userId);
     await markEmailVerified(user3.userId);
 
@@ -68,14 +67,20 @@ describe('Invitation Inbox & Persistent Notification Projection Suite (25-Point 
     expect(inv?.email).toBe(user2.email);
   });
 
-  // 2. Notification created for existing User 2 in invite transaction
-  it('2. Notification is created for existing User 2 upon invitation creation', async () => {
-    const notif = await prisma.notification.findFirst({
-      where: { userId: user2.userId, invitationId: user2InviteId },
+  // 2. No notification on invite
+  it('2. Inviting an existing, verified User 2 creates no notification', async () => {
+    expect(await prisma.notification.count({ where: { userId: user2.userId } })).toBe(0);
+
+    // One left over from before invitations were email-only: the tests below use it.
+    await prisma.notification.create({
+      data: {
+        userId: user2.userId,
+        type: 'MEMBER_INVITATION',
+        title: 'Workspace Invitation',
+        message: 'Old invitation notification',
+        invitationId: user2InviteId,
+      },
     });
-    expect(notif).not.toBeNull();
-    expect(notif?.title).toBe('Workspace Invitation');
-    expect(notif?.readAt).toBeNull();
   });
 
   // 3. Unregistered email creates invitation without creating a Notification
@@ -93,31 +98,6 @@ describe('Invitation Inbox & Persistent Notification Projection Suite (25-Point 
       where: { invitationId: unregInviteId },
     });
     expect(notif).toBeNull();
-  });
-
-  // 4. User 2 retrieves own received invitations
-  it('4. User 2 retrieves own received invitations via GET /invitations/received', async () => {
-    const res = await request(app.server)
-      .get('/invitations/received')
-      .set('Cookie', user2.cookies);
-
-    expect(res.status).toBe(200);
-    expect(Array.isArray(res.body.invitations)).toBe(true);
-    const ids = res.body.invitations.map((i: any) => i.id);
-    expect(ids).toContain(user2InviteId);
-    expect(res.body.invitations[0].organization.name).toMatch(/Organization A/);
-    expect(res.body.invitations[0].inviter.email).toBe(user1.email);
-  });
-
-  // 5. User 3 cannot retrieve User 2's invitation via GET /invitations/received
-  it('5. User 3 cannot retrieve User 2 invitations via GET /invitations/received (0 rows)', async () => {
-    const res = await request(app.server)
-      .get('/invitations/received')
-      .set('Cookie', user3.cookies);
-
-    expect(res.status).toBe(200);
-    const ids = res.body.invitations.map((i: any) => i.id);
-    expect(ids).not.toContain(user2InviteId);
   });
 
   // 6. User 2 retrieves own notifications (unreadCount: 1)
@@ -141,20 +121,22 @@ describe('Invitation Inbox & Persistent Notification Projection Suite (25-Point 
     expect(res.body.notifications.some((n: any) => n.invitationId === user2InviteId)).toBe(false);
   });
 
-  // 8. User 3 cannot accept User 2's invitation -> 404
-  it('8. User 3 cannot accept User 2 invitation (returns 404 / Forbidden)', async () => {
+  // 8. User 3 cannot accept User 2's invitation, even holding the link -> 403
+  it('8. User 3 cannot accept User 2 invitation with its link (returns 403)', async () => {
     const res = await request(app.server)
-      .post(`/invitations/${user2InviteId}/accept`)
-      .set('Cookie', user3.cookies);
+      .post('/invitations/accept')
+      .set('Cookie', user3.cookies)
+      .send({ token: await knownInviteToken(user2InviteId) });
 
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(403);
   });
 
   // 9. User 2 accepts invitation -> 200
   it('9. User 2 accepts invitation -> returns 200, adds membership, updates status to ACCEPTED', async () => {
     const res = await request(app.server)
-      .post(`/invitations/${user2InviteId}/accept`)
-      .set('Cookie', user2.cookies);
+      .post('/invitations/accept')
+      .set('Cookie', user2.cookies)
+      .send({ token: await knownInviteToken(user2InviteId) });
 
     expect(res.status).toBe(200);
     expect(res.body.message).toMatch(/accepted successfully/i);
@@ -197,7 +179,7 @@ describe('Invitation Inbox & Persistent Notification Projection Suite (25-Point 
   });
 
   // 11. User 2 decline flow
-  it('11. User 2 decline flow: status transitions to REJECTED, marks notification read, creates no membership', async () => {
+  it('11. User 2 decline flow: status transitions to REJECTED, creates no membership', async () => {
     // User 1 invites User 2 to another invite
     const inviteRes = await request(app.server)
       .post(`/organizations/${orgBId}/invitations`)
@@ -206,11 +188,12 @@ describe('Invitation Inbox & Persistent Notification Projection Suite (25-Point 
     const inviteIdToDecline = inviteRes.body.invitationId;
 
     const declineRes = await request(app.server)
-      .post(`/invitations/${inviteIdToDecline}/decline`)
-      .set('Cookie', user2.cookies);
+      .post('/invitations/reject')
+      .set('Cookie', user2.cookies)
+      .send({ token: await knownInviteToken(inviteIdToDecline) });
 
     expect(declineRes.status).toBe(200);
-    expect(declineRes.body.message).toMatch(/declined/i);
+    expect(declineRes.body.message).toMatch(/rejected/i);
 
     // Verify DB status
     const inv = await prisma.organizationInvitation.findUnique({ where: { id: inviteIdToDecline } });
@@ -232,12 +215,6 @@ describe('Invitation Inbox & Persistent Notification Projection Suite (25-Point 
       where: { organizationId: orgBId, action: 'MEMBER_INVITATION_DECLINED' },
     });
     expect(audit).not.toBeNull();
-  });
-
-  // 12. Unauthenticated GET /invitations/received -> 401
-  it('12. Unauthenticated GET /invitations/received -> returns 401 Unauthorized', async () => {
-    const res = await request(app.server).get('/invitations/received');
-    expect(res.status).toBe(401);
   });
 
   // 13. Unauthenticated GET /notifications -> 401
@@ -315,8 +292,9 @@ describe('Invitation Inbox & Persistent Notification Projection Suite (25-Point 
     });
 
     const res = await request(app.server)
-      .post(`/invitations/${expiredInvite.id}/accept`)
-      .set('Cookie', expiredUser.cookies);
+      .post('/invitations/accept')
+      .set('Cookie', expiredUser.cookies)
+      .send({ token: await knownInviteToken(expiredInvite.id) });
 
     expect(res.status).toBe(409);
     expect(res.body.error).toMatch(/expired/i);
@@ -339,8 +317,9 @@ describe('Invitation Inbox & Persistent Notification Projection Suite (25-Point 
     });
 
     const res = await request(app.server)
-      .post(`/invitations/${canceledInvite.id}/accept`)
-      .set('Cookie', canceledUser.cookies);
+      .post('/invitations/accept')
+      .set('Cookie', canceledUser.cookies)
+      .send({ token: await knownInviteToken(canceledInvite.id) });
 
     expect(res.status).toBe(409);
     expect(res.body.error).toMatch(/no longer pending/i);
@@ -349,8 +328,9 @@ describe('Invitation Inbox & Persistent Notification Projection Suite (25-Point 
   // 18. User 2 cannot accept an already accepted invitation -> 409
   it('18. User 2 cannot accept an already accepted invitation (returns 409 Conflict)', async () => {
     const res = await request(app.server)
-      .post(`/invitations/${user2InviteId}/accept`)
-      .set('Cookie', user2.cookies);
+      .post('/invitations/accept')
+      .set('Cookie', user2.cookies)
+      .send({ token: await knownInviteToken(user2InviteId) });
 
     expect(res.status).toBe(409);
   });
@@ -361,12 +341,11 @@ describe('Invitation Inbox & Persistent Notification Projection Suite (25-Point 
       .post(`/organizations/${orgBId}/invitations`)
       .set('Cookie', userB.cookies)
       .send({ email: user3.email });
-    const inviteId = newInv.body.invitationId;
+    const token = await knownInviteToken(newInv.body.invitationId);
+    const accept = () =>
+      request(app.server).post('/invitations/accept').set('Cookie', user3.cookies).send({ token });
 
-    const [res1, res2] = await Promise.all([
-      request(app.server).post(`/invitations/${inviteId}/accept`).set('Cookie', user3.cookies),
-      request(app.server).post(`/invitations/${inviteId}/accept`).set('Cookie', user3.cookies),
-    ]);
+    const [res1, res2] = await Promise.all([accept(), accept()]);
 
     const statuses = [res1.status, res2.status].sort();
     expect(statuses).toEqual([200, 409]);
@@ -376,24 +355,6 @@ describe('Invitation Inbox & Persistent Notification Projection Suite (25-Point 
       where: { organizationId: orgBId, userId: user3.userId },
     });
     expect(members.length).toBe(1);
-  });
-
-  // 20. Token secrecy: tokenHash never appears in GET /invitations/received
-  it('20. tokenHash and rawToken never appear in GET /invitations/received responses', async () => {
-    // Send fresh invite to user3
-    await request(app.server)
-      .post(`/organizations/${orgAId}/invitations`)
-      .set('Cookie', user1.cookies)
-      .send({ email: user3.email });
-
-    const res = await request(app.server)
-      .get('/invitations/received')
-      .set('Cookie', user3.cookies);
-
-    expect(res.status).toBe(200);
-    const bodyStr = JSON.stringify(res.body);
-    expect(bodyStr).not.toMatch(/tokenHash/i);
-    expect(bodyStr).not.toMatch(/rawToken/i);
   });
 
   // 21. Notification payload secrecy: notification never exposes token or tokenHash
@@ -427,11 +388,8 @@ describe('Invitation Inbox & Persistent Notification Projection Suite (25-Point 
     }
   });
 
-  // 23. Revoked invitation notification lifecycle: notification marked read, invitation no longer pending
-  it('23. Revoked invitation notification lifecycle: revoking an invitation marks notification as read', async () => {
-    // User 1 invites User 2
-    const crypto = require('crypto');
-    const freshEmail = `fresh-lifecycle-${Date.now()}@example.com`;
+  // 23. Notifications left over from before invitations were email-only
+  it('23. Revoking an invitation marks an old notification about it as read', async () => {
     const freshUser = await createTestUser(app, 'lifecycle-user');
     await markEmailVerified(freshUser.userId);
 
@@ -441,11 +399,9 @@ describe('Invitation Inbox & Persistent Notification Projection Suite (25-Point 
       .send({ email: freshUser.email });
     const freshInvId = invRes.body.invitationId;
 
-    // Verify unread notification exists
-    let notif = await prisma.notification.findFirst({
-      where: { userId: freshUser.userId, invitationId: freshInvId },
+    const old = await prisma.notification.create({
+      data: { userId: freshUser.userId, type: 'MEMBER_INVITATION', title: 'Workspace Invitation', invitationId: freshInvId },
     });
-    expect(notif?.readAt).toBeNull();
 
     // Owner revokes invitation
     const revokeRes = await request(app.server)
@@ -453,21 +409,12 @@ describe('Invitation Inbox & Persistent Notification Projection Suite (25-Point 
       .set('Cookie', user1.cookies);
     expect(revokeRes.status).toBe(200);
 
-    // Verify notification was marked as read
-    notif = await prisma.notification.findFirst({
-      where: { userId: freshUser.userId, invitationId: freshInvId },
-    });
-    expect(notif?.readAt).not.toBeNull();
-
-    // Verify recipient inbox no longer shows it as pending
-    const inboxRes = await request(app.server)
-      .get('/invitations/received')
-      .set('Cookie', freshUser.cookies);
-    expect(inboxRes.body.invitations.some((i: any) => i.id === freshInvId)).toBe(false);
+    const notif = await prisma.notification.findUniqueOrThrow({ where: { id: old.id } });
+    expect(notif.readAt).not.toBeNull();
   });
 
-  // 24. Cross-organization invitation isolation: same recipient sees both legitimate invitations, orgs cannot cross-read
-  it('24. Cross-organization invitation isolation: recipient sees invitations from Org A and Org B, but orgs cannot cross-read', async () => {
+  // 24. Cross-organization invitation isolation: orgs cannot cross-read
+  it('24. Cross-organization invitation isolation: Org A cannot see an invitation from Org B to the same person', async () => {
     const multiUser = await createTestUser(app, 'multi-org-invitee');
     await markEmailVerified(multiUser.userId);
 
@@ -482,14 +429,6 @@ describe('Invitation Inbox & Persistent Notification Projection Suite (25-Point 
       .post(`/organizations/${orgBId}/invitations`)
       .set('Cookie', userB.cookies)
       .send({ email: multiUser.email });
-
-    // multiUser sees both invitations
-    const inboxRes = await request(app.server)
-      .get('/invitations/received')
-      .set('Cookie', multiUser.cookies);
-    const ids = inboxRes.body.invitations.map((i: any) => i.id);
-    expect(ids).toContain(invA.body.invitationId);
-    expect(ids).toContain(invB.body.invitationId);
 
     // Org A cannot see Org B's invitation in their tenant list
     const orgAList = await request(app.server)

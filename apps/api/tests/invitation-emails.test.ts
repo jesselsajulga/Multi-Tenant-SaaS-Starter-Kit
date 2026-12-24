@@ -83,6 +83,73 @@ describe('Invitation emails', () => {
     });
   });
 
+  describe('revoking an invitation', () => {
+    const revoke = (id: string) =>
+      request(app.server).delete(`/organizations/${orgId}/invitations/${id}`).set('Cookie', owner.cookies);
+
+    async function invited() {
+      const email = `revoke-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@example.com`;
+      const id = (await invite(email)).body.invitationId as string;
+      sent.mockClear();
+      return { id, email };
+    }
+
+    it('emails the invited address once, even without an account', async () => {
+      const { id, email } = await invited();
+
+      const res = await revoke(id);
+
+      expect(res.status).toBe(200);
+      expect(res.body.emailSent).toBe(true);
+      expect(sent).toHaveBeenCalledTimes(1);
+      expect(sent.mock.calls[0][0].to).toBe(email);
+      expect(sent.mock.calls[0][0].subject).toMatch(/^Your invitation to Email Org.* was revoked$/);
+
+      expect((await revoke(id)).status).toBe(409);
+      expect(sent).toHaveBeenCalledTimes(1);
+    });
+
+    it('still revokes when the email fails, says so, and logs no address', async () => {
+      const { id, email } = await invited();
+      sent.mockRejectedValueOnce(new Error(`550 rejected ${email}`));
+      const logs = [vi.spyOn(app.log, 'info'), vi.spyOn(app.log, 'warn'), vi.spyOn(app.log, 'error')];
+
+      const res = await revoke(id);
+
+      expect(res.status).toBe(200);
+      expect(res.body.emailSent).toBe(false);
+      expect((await prisma.organizationInvitation.findUniqueOrThrow({ where: { id } })).status).toBe('CANCELED');
+      const logged = JSON.stringify(logs.flatMap((spy) => spy.mock.calls));
+      expect(logs[2]).toHaveBeenCalled();
+      expect(logged).not.toContain(email);
+      expect(logged).not.toContain('token=');
+      logs.forEach((spy) => spy.mockRestore());
+    });
+
+    it('still revokes and emails when old notifications cannot be updated', async () => {
+      const { id } = await invited();
+      const failure = vi.spyOn(prisma.notification, 'updateMany').mockRejectedValueOnce(new Error('db down'));
+
+      const res = await revoke(id);
+
+      expect(res.status).toBe(200);
+      expect(res.body.emailSent).toBe(true);
+      expect(failure).toHaveBeenCalled();
+      failure.mockRestore();
+    });
+
+    it('sends nothing for an expired invitation: its link is already dead', async () => {
+      const { id } = await invited();
+      await prisma.organizationInvitation.update({ where: { id }, data: { expiresAt: new Date(Date.now() - 1000) } });
+
+      const res = await revoke(id);
+
+      expect(res.status).toBe(200);
+      expect(res.body.emailSent).toBe(false);
+      expect(sent).not.toHaveBeenCalled();
+    });
+  });
+
   describe('resending an invitation', () => {
     const resend = (id: string, cookies = owner.cookies, org = orgId) =>
       request(app.server).post(`/organizations/${org}/invitations/${id}/resend`).set('Cookie', cookies);

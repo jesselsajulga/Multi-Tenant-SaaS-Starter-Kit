@@ -263,10 +263,12 @@ model OrganizationInvitation {
 model Notification {
   id           String    @id @default(uuid())
   userId       String
-  type         String // e.g. "MEMBER_INVITATION"
+  type         String // e.g. "WORKSPACE_MEMBER_REMOVED"
   title        String
   message      String?
   invitationId String?
+  groupKey     String? // activity: repeats of the same action update one unread row
+  itemCount    Int       @default(1)
   readAt       DateTime?
   createdAt    DateTime  @default(now())
 
@@ -275,6 +277,7 @@ model Notification {
 
   @@index([userId, readAt])
   @@index([userId, createdAt])
+  @@index([userId, groupKey])
 }
 
 model AuditLog {

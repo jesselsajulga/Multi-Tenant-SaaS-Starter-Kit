@@ -176,7 +176,7 @@ export async function authRoutes(app: FastifyInstance) {
     const { user } = auth;
     const verified = user.emailVerifiedAt !== null || await prisma.$transaction(async (tx) => {
       if (!(await consumeEmailToken(tx, result.data.token, "VERIFY_EMAIL", user.id))) return false;
-      await markEmailVerified(tx, user);
+      await markEmailVerified(tx, user.id);
       return true;
     });
 
@@ -236,7 +236,7 @@ export async function authRoutes(app: FastifyInstance) {
       await tx.user.update({ where: { id: user.id }, data: { passwordHash } });
       await tx.session.deleteMany({ where: { userId: user.id } });
       await tx.emailToken.deleteMany({ where: { userId: user.id } });
-      await markEmailVerified(tx, user);
+      await markEmailVerified(tx, user.id);
       return true;
     });
 

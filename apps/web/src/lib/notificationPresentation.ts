@@ -4,18 +4,18 @@ import {
   XCircle,
   UserMinus,
   FolderMinus,
+  FolderPlus,
+  Upload,
   Trash2,
   Bell,
   type LucideIcon,
 } from "lucide-react";
-import type { NotificationItem } from "./notifications";
 
 export interface NotificationPresentation {
   icon: LucideIcon;
   iconBgColor: string;
   iconColor: string;
   badgeLabel: string;
-  isActionable: boolean;
   defaultTitle: string;
 }
 
@@ -28,7 +28,6 @@ export function getNotificationPresentation(type: string): NotificationPresentat
         iconBgColor: "bg-blue-50",
         iconColor: "text-blue-600",
         badgeLabel: "Invitation",
-        isActionable: true,
         defaultTitle: "Workspace Invitation",
       };
 
@@ -38,7 +37,6 @@ export function getNotificationPresentation(type: string): NotificationPresentat
         iconBgColor: "bg-green-50",
         iconColor: "text-green-600",
         badgeLabel: "Accepted",
-        isActionable: false,
         defaultTitle: "Invitation Accepted",
       };
 
@@ -48,7 +46,6 @@ export function getNotificationPresentation(type: string): NotificationPresentat
         iconBgColor: "bg-amber-50",
         iconColor: "text-amber-600",
         badgeLabel: "Revoked",
-        isActionable: false,
         defaultTitle: "Invitation Revoked",
       };
 
@@ -58,7 +55,6 @@ export function getNotificationPresentation(type: string): NotificationPresentat
         iconBgColor: "bg-red-50",
         iconColor: "text-red-600",
         badgeLabel: "Access Removed",
-        isActionable: false,
         defaultTitle: "Access Removed",
       };
 
@@ -68,7 +64,6 @@ export function getNotificationPresentation(type: string): NotificationPresentat
         iconBgColor: "bg-purple-50",
         iconColor: "text-purple-600",
         badgeLabel: "Project Removed",
-        isActionable: false,
         defaultTitle: "Project Access Removed",
       };
 
@@ -78,8 +73,61 @@ export function getNotificationPresentation(type: string): NotificationPresentat
         iconBgColor: "bg-red-50",
         iconColor: "text-red-600",
         badgeLabel: "Deleted",
-        isActionable: false,
         defaultTitle: "Workspace Deleted",
+      };
+
+    case "PROJECT_CREATED":
+      return {
+        icon: FolderPlus,
+        iconBgColor: "bg-green-50",
+        iconColor: "text-green-600",
+        badgeLabel: "Project",
+        defaultTitle: "Project created",
+      };
+
+    case "PROJECT_DELETED":
+      return {
+        icon: FolderMinus,
+        iconBgColor: "bg-red-50",
+        iconColor: "text-red-600",
+        badgeLabel: "Project",
+        defaultTitle: "Project deleted",
+      };
+
+    case "FOLDER_CREATED":
+      return {
+        icon: FolderPlus,
+        iconBgColor: "bg-blue-50",
+        iconColor: "text-blue-600",
+        badgeLabel: "Folder",
+        defaultTitle: "Folder created",
+      };
+
+    case "FOLDER_DELETED":
+      return {
+        icon: FolderMinus,
+        iconBgColor: "bg-red-50",
+        iconColor: "text-red-600",
+        badgeLabel: "Folder",
+        defaultTitle: "Folder deleted",
+      };
+
+    case "FILE_UPLOADED":
+      return {
+        icon: Upload,
+        iconBgColor: "bg-blue-50",
+        iconColor: "text-blue-600",
+        badgeLabel: "File",
+        defaultTitle: "File uploaded",
+      };
+
+    case "FILE_DELETED":
+      return {
+        icon: Trash2,
+        iconBgColor: "bg-red-50",
+        iconColor: "text-red-600",
+        badgeLabel: "File",
+        defaultTitle: "File deleted",
       };
 
     default:
@@ -88,27 +136,7 @@ export function getNotificationPresentation(type: string): NotificationPresentat
         iconBgColor: "bg-zinc-100",
         iconColor: "text-zinc-600",
         badgeLabel: "Notice",
-        isActionable: false,
         defaultTitle: "Notification",
       };
   }
-}
-
-export function isPendingInvitationNotification(notification: NotificationItem): boolean {
-  if (
-    notification.type !== "MEMBER_INVITATION" &&
-    notification.type !== "WORKSPACE_INVITATION"
-  ) {
-    return false;
-  }
-
-  // If invitation relation is loaded, check if it's still PENDING and not expired
-  if (notification.invitation) {
-    const isPending = notification.invitation.status === "PENDING";
-    const notExpired = new Date(notification.invitation.expiresAt) > new Date();
-    return isPending && notExpired;
-  }
-
-  // Fallback: if no relation object, assume actionable if invitationId exists
-  return !!notification.invitationId;
 }

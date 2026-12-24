@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { invitationEmail } from '../src/email/invitation';
+import { invitationEmail, invitationRevokedEmail } from '../src/email/invitation';
 import { assertEmailConfigured } from '../src/email/transport';
 
 describe('invitation email', () => {
@@ -29,6 +29,25 @@ describe('invitation email', () => {
 
   it('cannot add mail headers through the subject', () => {
     const email = invitationEmail({ ...base, workspaceName: 'Acme\r\nBcc: victim@example.com' });
+    expect(email.subject).not.toMatch(/[\r\n]/);
+  });
+});
+
+describe('revoked invitation email', () => {
+  it('says who revoked what, with no link', () => {
+    const email = invitationRevokedEmail({ workspaceName: 'Acme', inviterEmail: 'owner@example.com' });
+    expect(email.subject).toBe('Your invitation to Acme was revoked');
+    for (const body of [email.text, email.html]) {
+      expect(body).toContain('Acme');
+      expect(body).toContain('owner@example.com');
+      expect(body).not.toContain('http');
+    }
+  });
+
+  it('escapes the workspace name and keeps line breaks out of the subject', () => {
+    const email = invitationRevokedEmail({ workspaceName: '<b>A</b>\r\nBcc: x', inviterEmail: 'owner@example.com' });
+    expect(email.html).not.toContain('<b>');
+    expect(email.html).toContain('&lt;b&gt;A&lt;/b&gt;');
     expect(email.subject).not.toMatch(/[\r\n]/);
   });
 });

@@ -1,6 +1,7 @@
 import { test, expect, type APIRequestContext } from "@playwright/test";
-import { newUser, createWorkspace } from "./helpers";
-import { emailedLinks } from "./mailpit";
+import { newUser, createWorkspace, uniqueEmail } from "./helpers";
+import { createInvitation } from "./db";
+import { emailedLinks, emailSubjects } from "./mailpit";
 
 const acceptLinks = (request: APIRequestContext, to: string) => emailedLinks(request, to, "/invitations/accept");
 
@@ -35,4 +36,19 @@ test("an invitation arrives by email; Resend replaces the link; the invitee acce
   await expect(invitee.page).toHaveURL(/\/organizations\/[0-9a-f-]{36}\/dashboard/);
   await invitee.page.goto("/organizations");
   await expect(invitee.page.getByText(workspace).first()).toBeVisible();
+});
+
+test("revoking an invitation emails the invitee", async ({ browser, request }) => {
+  const owner = await newUser(browser, "revoke-owner");
+  const workspace = `Revoked ${Date.now()}`;
+  const orgId = await createWorkspace(owner.page, workspace);
+  const email = uniqueEmail("revoke-invitee");
+  await createInvitation({ organizationId: orgId, email, inviterEmail: owner.email });
+
+  await owner.page.goto(`/organizations/${orgId}/team`);
+  await owner.page.getByRole("button", { name: "Revoke", exact: true }).click();
+  await owner.page.getByRole("button", { name: "Revoke invitation" }).click();
+  await expect(owner.page.getByText("Invitation revoked!")).toBeVisible();
+
+  await expect.poll(() => emailSubjects(request, email)).toEqual([`Your invitation to ${workspace} was revoked`]);
 });

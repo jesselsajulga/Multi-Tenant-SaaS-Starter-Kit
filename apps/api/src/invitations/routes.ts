@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { prisma, getUserPrisma } from "../db.js";
+import { prisma } from "../db.js";
 import { authenticateRequest } from "../auth/authenticate.js";
 import { authorizeOrganizationAccess } from "../auth/authorize";
 import { markEmailVerified } from "../auth/email-tokens";
@@ -9,34 +9,17 @@ import { createAuditLog } from "../audit/logger";
 import { createNotification } from "../notifications/service";
 import { tokenRouteRateLimit, invitationEmailRateLimit } from "../rate-limits";
 import { sendEmail } from "../email/transport";
-import { invitationEmail } from "../email/invitation";
+import { invitationEmail, invitationRevokedEmail } from "../email/invitation";
 import { safeErrorSummary } from "../storage/safe-error";
 
-// Anyone can sign up with any address, so matching emails is not proof of ownership. In-app
-// invitation access (inbox, notifications, accept/decline by id) needs a verified email:
-// the verification link, a password reset, or a Google sign-in. Everyone else uses the
-// emailed token link, which proves ownership by itself.
-async function hasVerifiedEmail(userId: string): Promise<boolean> {
-  return (await prisma.user.count({ where: { id: userId, emailVerifiedAt: { not: null } } })) > 0;
-}
-
-// Sent after the invitation is saved: a failure leaves it in place for a resend.
+// Sent after the change is saved: a failure never undoes it.
 // Logs never carry the link (it grants acceptance) or the address.
-async function emailInvitation(
+async function sendInvitationEmail(
   app: FastifyInstance,
-  input: { to: string; workspaceName: string; inviterEmail: string; rawToken: string; expiresAt: Date }
+  message: { to: string; subject: string; text: string; html: string }
 ): Promise<boolean> {
-  const frontendUrl = process.env.FRONTEND_URL || "http://localhost:3000";
   try {
-    await sendEmail({
-      to: input.to,
-      ...invitationEmail({
-        workspaceName: input.workspaceName,
-        inviterEmail: input.inviterEmail,
-        acceptUrl: `${frontendUrl}/invitations/accept?token=${input.rawToken}`,
-        expiresAt: input.expiresAt,
-      }),
-    });
+    await sendEmail(message);
     return true;
   } catch (err) {
     app.log.error({ err: safeErrorSummary(err) }, "Invitation email failed");
@@ -44,10 +27,23 @@ async function emailInvitation(
   }
 }
 
-const EMAIL_VERIFICATION_REQUIRED = {
-  error: "Open the invitation link sent to your email to respond to this invitation.",
-  code: "EMAIL_VERIFICATION_REQUIRED",
-};
+// Anyone can sign up with any address, so the emailed link is the only way to respond:
+// opening it proves the person owns the invited address.
+function emailInvitation(
+  app: FastifyInstance,
+  input: { to: string; workspaceName: string; inviterEmail: string; rawToken: string; expiresAt: Date }
+): Promise<boolean> {
+  const frontendUrl = process.env.FRONTEND_URL || "http://localhost:3000";
+  return sendInvitationEmail(app, {
+    to: input.to,
+    ...invitationEmail({
+      workspaceName: input.workspaceName,
+      inviterEmail: input.inviterEmail,
+      acceptUrl: `${frontendUrl}/invitations/accept?token=${input.rawToken}`,
+      expiresAt: input.expiresAt,
+    }),
+  });
+}
 
 // Inviting sends email in the owner's name, so the owner's own address must be real.
 const VERIFY_BEFORE_INVITING = {
@@ -82,7 +78,7 @@ export async function invitationRoutes(app: FastifyInstance) {
 
     const { email } = result.data;
 
-    // Fetch organization name for notification copy
+    // Fetch organization name for the email
     const org = await prisma.organization.findUnique({
       where: { id: organizationId },
       select: { name: true }
@@ -103,9 +99,6 @@ export async function invitationRoutes(app: FastifyInstance) {
         return reply.status(409).send({ error: "User is already a member of this organization" });
       }
     }
-
-    // Only a recipient with a verified email learns about the invitation in-app.
-    const notifyRecipient = existingUser ? await hasVerifiedEmail(existingUser.id) : false;
 
     // Generate cryptographic token
     const rawToken = crypto.randomBytes(32).toString("hex");
@@ -139,18 +132,6 @@ export async function invitationRoutes(app: FastifyInstance) {
           resourceId: inv.id,
           metadata: { invitedEmail: email, role: "MEMBER" }
         });
-
-        // If the invited user already exists, create in-app notification for the recipient
-        // Uses root prisma because Notification is user-scoped (app.current_user_id), not tenant-scoped
-        if (existingUser && notifyRecipient) {
-          await createNotification(prisma, {
-            userId: existingUser.id,
-            type: "MEMBER_INVITATION",
-            title: "Workspace Invitation",
-            message: `${auth.user.email} has invited you to ${org?.name || "the workspace"}.`,
-            invitationId: inv.id,
-          });
-        }
 
         return inv;
       });
@@ -235,18 +216,11 @@ export async function invitationRoutes(app: FastifyInstance) {
       return reply.status(404).send({ error: "Invitation not found" });
     }
 
-    // Look up org name for notification copy
+    // Look up org name for the email
     const org = await prisma.organization.findUnique({
       where: { id: organizationId },
       select: { name: true }
     });
-
-    const targetUser = await prisma.user.findUnique({
-      where: { email: invitation.email },
-      select: { id: true }
-    });
-    // Same rule as on invite: only a verified email learns about the invitation in-app.
-    const notifyRecipient = targetUser ? await hasVerifiedEmail(targetUser.id) : false;
 
     try {
       const updated = await access.tenantPrisma.$transaction(async (tx) => {
@@ -270,26 +244,22 @@ export async function invitationRoutes(app: FastifyInstance) {
           metadata: { invitedEmail: invitation.email }
         });
 
-        // Mark recipient's existing invitation notifications as read
-        await prisma.notification.updateMany({
-          where: { invitationId: id, readAt: null },
-          data: { readAt: new Date() }
-        });
-
-        if (targetUser && notifyRecipient) {
-          await createNotification(prisma, {
-            userId: targetUser.id,
-            type: "WORKSPACE_INVITATION_REVOKED",
-            title: "Invitation Revoked",
-            message: `Your invitation to ${org?.name || "the workspace"} has been revoked by ${auth.user.email}.`,
-            invitationId: id,
-          });
-        }
-
         return { id, email: invitation.email, status: "CANCELED" };
       });
 
-      return reply.status(200).send({ message: "Invitation revoked", invitation: updated });
+      // Notifications from before invitations were email-only. The revoke stands either way.
+      await prisma.notification.updateMany({
+        where: { invitationId: id, readAt: null },
+        data: { readAt: new Date() }
+      }).catch((err) => app.log.error({ err: safeErrorSummary(err) }, "Marking old invitation notifications read failed"));
+
+      // An expired link is already dead, so there is nothing to tell.
+      const emailSent = invitation.expiresAt > new Date() && await sendInvitationEmail(app, {
+        to: invitation.email,
+        ...invitationRevokedEmail({ workspaceName: org?.name || "a workspace", inviterEmail: auth.user.email }),
+      });
+
+      return reply.status(200).send({ message: "Invitation revoked", invitation: updated, emailSent });
     } catch (err: any) {
       if (err.message === "ALREADY_PROCESSED") {
         return reply.status(409).send({ error: "Only PENDING invitations can be revoked" });
@@ -376,219 +346,7 @@ export async function invitationRoutes(app: FastifyInstance) {
     return reply.status(200).send({ message: emailSent ? "Invitation resent" : "New link created, but the email could not be sent", emailSent });
   });
 
-  // GET /invitations/received (Recipient inbox query, user-scoped RLS)
-  app.get("/invitations/received", async (request, reply) => {
-    const auth = await authenticateRequest(request);
-    if (!auth) {
-      return reply.status(401).send({ error: "Unauthorized" });
-    }
-
-    if (!(await hasVerifiedEmail(auth.user.id))) {
-      return reply.status(200).send({ invitations: [], emailVerificationRequired: true });
-    }
-
-    const userPrisma = getUserPrisma(auth.user.id, auth.user.email);
-
-    const invitations = await userPrisma.organizationInvitation.findMany({
-      where: {
-        email: auth.user.email,
-        status: "PENDING",
-        expiresAt: { gt: new Date() }
-      },
-      select: {
-        id: true,
-        role: true,
-        status: true,
-        expiresAt: true,
-        createdAt: true,
-        organization: {
-          select: {
-            id: true,
-            name: true,
-          }
-        },
-        inviter: {
-          select: {
-            email: true,
-          }
-        }
-      },
-      orderBy: { createdAt: "desc" }
-    });
-
-    return reply.status(200).send({ invitations });
-  });
-
-  // POST /invitations/:id/accept (Authenticated recipient in-app acceptance with atomic concurrency lock)
-  app.post("/invitations/:id/accept", async (request, reply) => {
-    const auth = await authenticateRequest(request);
-    if (!auth) {
-      return reply.status(401).send({ error: "Unauthorized" });
-    }
-
-    if (!(await hasVerifiedEmail(auth.user.id))) {
-      return reply.status(403).send(EMAIL_VERIFICATION_REQUIRED);
-    }
-
-    const { id } = request.params as { id: string };
-
-    const invitation = await prisma.organizationInvitation.findUnique({
-      where: { id },
-      include: {
-        organization: {
-          select: { name: true }
-        }
-      }
-    });
-
-    if (!invitation || invitation.email !== auth.user.email) {
-      return reply.status(404).send({ error: "Invitation not found" });
-    }
-
-    if (invitation.status !== "PENDING") {
-      return reply.status(409).send({ error: "Invitation is no longer pending" });
-    }
-
-    if (invitation.expiresAt < new Date()) {
-      return reply.status(409).send({ error: "Invitation has expired" });
-    }
-
-    try {
-      await prisma.$transaction(async (tx) => {
-        // Atomic conditional update to prevent double-accept race conditions
-        const result = await tx.organizationInvitation.updateMany({
-          where: {
-            id,
-            email: auth.user.email,
-            status: "PENDING",
-            expiresAt: { gt: new Date() },
-          },
-          data: { status: "ACCEPTED" }
-        });
-
-        if (result.count === 0) {
-          throw new Error("ALREADY_PROCESSED");
-        }
-
-        await tx.organizationMember.create({
-          data: {
-            organizationId: invitation.organizationId,
-            userId: auth.user.id,
-            role: invitation.role,
-          }
-        });
-
-        await createAuditLog(tx, {
-          organizationId: invitation.organizationId,
-          actorId: auth.user.id,
-          actorSnapshot: { email: auth.user.email },
-          action: "MEMBER_JOINED",
-          resourceType: "OrganizationMember",
-          resourceId: auth.user.id,
-          metadata: { invitationId: id }
-        });
-
-        // Mark recipient's associated notifications as read
-        await tx.notification.updateMany({
-          where: { userId: auth.user.id, invitationId: id, readAt: null },
-          data: { readAt: new Date() }
-        });
-
-        // Dispatch acceptance notification to the inviter
-        if (invitation.inviterId) {
-          await createNotification(tx, {
-            userId: invitation.inviterId,
-            type: "WORKSPACE_INVITATION_ACCEPTED",
-            title: "Invitation Accepted",
-            message: `${auth.user.email} has accepted your invitation to ${invitation.organization.name}.`,
-            invitationId: id,
-          });
-        }
-      });
-
-      return reply.status(200).send({ message: "Invitation accepted successfully" });
-    } catch (error: any) {
-      if (error.message === "ALREADY_PROCESSED") {
-        return reply.status(409).send({ error: "Invitation is no longer pending or has expired" });
-      }
-      if (error.code === "P2002") {
-        return reply.status(409).send({ error: "You are already a member of this organization" });
-      }
-      return reply.status(500).send({ error: "Failed to accept invitation" });
-    }
-  });
-
-  // POST /invitations/:id/decline (Authenticated recipient in-app decline)
-  app.post("/invitations/:id/decline", async (request, reply) => {
-    const auth = await authenticateRequest(request);
-    if (!auth) {
-      return reply.status(401).send({ error: "Unauthorized" });
-    }
-
-    if (!(await hasVerifiedEmail(auth.user.id))) {
-      return reply.status(403).send(EMAIL_VERIFICATION_REQUIRED);
-    }
-
-    const { id } = request.params as { id: string };
-
-    const invitation = await prisma.organizationInvitation.findUnique({
-      where: { id }
-    });
-
-    if (!invitation || invitation.email !== auth.user.email) {
-      return reply.status(404).send({ error: "Invitation not found" });
-    }
-
-    if (invitation.status !== "PENDING") {
-      return reply.status(409).send({ error: "Invitation is no longer pending" });
-    }
-
-    if (invitation.expiresAt < new Date()) {
-      return reply.status(409).send({ error: "Invitation has expired" });
-    }
-
-    try {
-      await prisma.$transaction(async (tx) => {
-        const result = await tx.organizationInvitation.updateMany({
-          where: {
-            id,
-            email: auth.user.email,
-            status: "PENDING",
-            expiresAt: { gt: new Date() },
-          },
-          data: { status: "REJECTED" }
-        });
-
-        if (result.count === 0) {
-          throw new Error("ALREADY_PROCESSED");
-        }
-
-        await createAuditLog(tx, {
-          organizationId: invitation.organizationId,
-          actorId: auth.user.id,
-          actorSnapshot: { email: auth.user.email },
-          action: "MEMBER_INVITATION_DECLINED",
-          resourceType: "OrganizationInvitation",
-          resourceId: id,
-          metadata: { invitedEmail: auth.user.email }
-        });
-
-        await tx.notification.updateMany({
-          where: { userId: auth.user.id, invitationId: id, readAt: null },
-          data: { readAt: new Date() }
-        });
-      });
-
-      return reply.status(200).send({ message: "Invitation declined" });
-    } catch (error: any) {
-      if (error.message === "ALREADY_PROCESSED") {
-        return reply.status(409).send({ error: "Invitation is no longer pending or has expired" });
-      }
-      return reply.status(500).send({ error: "Failed to decline invitation" });
-    }
-  });
-
-  // POST /invitations/accept (Legacy / email-token based endpoint)
+  // POST /invitations/accept (with the emailed token)
   app.post("/invitations/accept", { config: { rateLimit: tokenRouteRateLimit } }, async (request, reply) => {
     const auth = await authenticateRequest(request);
     if (!auth) {
@@ -663,7 +421,7 @@ export async function invitationRoutes(app: FastifyInstance) {
         });
 
         // The link was emailed to this user's own address, so opening it proves they own it.
-        await markEmailVerified(tx, auth.user);
+        await markEmailVerified(tx, auth.user.id);
 
         await createAuditLog(tx, {
           organizationId: invitation.organizationId,
@@ -700,7 +458,7 @@ export async function invitationRoutes(app: FastifyInstance) {
     }
   });
 
-  // POST /invitations/reject (Legacy / email-token based endpoint)
+  // POST /invitations/reject (with the emailed token)
   app.post("/invitations/reject", { config: { rateLimit: tokenRouteRateLimit } }, async (request, reply) => {
     const auth = await authenticateRequest(request);
     if (!auth) {
@@ -736,11 +494,12 @@ export async function invitationRoutes(app: FastifyInstance) {
     }
 
     const updated = await prisma.$transaction(async (tx) => {
-      const rej = await tx.organizationInvitation.update({
-        where: { id: invitation.id },
-        data: { status: "REJECTED" },
-        select: { id: true, status: true }
+      // Conditional, so it cannot overwrite an accept or a revoke that got there first.
+      const rejected = await tx.organizationInvitation.updateMany({
+        where: { id: invitation.id, status: "PENDING" },
+        data: { status: "REJECTED" }
       });
+      if (rejected.count === 0) return null;
 
       await createAuditLog(tx, {
         organizationId: invitation.organizationId,
@@ -757,8 +516,12 @@ export async function invitationRoutes(app: FastifyInstance) {
         data: { readAt: new Date() }
       });
 
-      return rej;
+      return { id: invitation.id, status: "REJECTED" };
     });
+
+    if (!updated) {
+      return reply.status(409).send({ error: "Invitation is no longer pending" });
+    }
 
     return reply.status(200).send({ message: "Invitation rejected", invitation: updated });
   });

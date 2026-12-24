@@ -3,6 +3,7 @@ import { authenticateRequest } from "../auth/authenticate";
 import { createProjectSchema, updateProjectSchema } from "./schema";
 import { prisma } from "../db";
 import { createAuditLog } from "../audit/logger";
+import { notifyActivity } from "../notifications/service";
 import { authorizeRequest, type Role } from "../auth/authorize";
 import { storageBucket } from "../storage/client";
 import { lockForProjectDeletion, uploadWindowClosesAt } from "../storage/lifecycle";
@@ -55,6 +56,13 @@ export async function projectRoutes(app: FastifyInstance) {
       });
 
       return p;
+    });
+
+    await notifyActivity(app.log, {
+      type: "PROJECT_CREATED",
+      organizationId: orgId,
+      actor: { id: auth.user.id, email: auth.user.email },
+      itemName: project.name,
     });
 
     return reply.status(201).send({ project });
@@ -250,6 +258,13 @@ export async function projectRoutes(app: FastifyInstance) {
     if (!deletedProject) {
       return reply.status(404).send({ error: "Project not found" });
     }
+
+    await notifyActivity(app.log, {
+      type: "PROJECT_DELETED",
+      organizationId: access.orgId,
+      actor: { id: auth.user.id, email: auth.user.email },
+      itemName: deletedProject.name,
+    });
 
     return reply.status(200).send({ message: "Project deleted" });
   });

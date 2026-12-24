@@ -32,6 +32,7 @@ export function InvitationsList({ organizationId, invitations, isOwner }: Invita
   const [confirmInvitation, setConfirmInvitation] = useState<{ id: string; email: string } | null>(null);
   const [isRevoking, setIsRevoking] = useState(false);
   const [isRevokeSuccess, setIsRevokeSuccess] = useState(false);
+  const [revokeEmailFailed, setRevokeEmailFailed] = useState(false);
   const [dialogError, setDialogError] = useState<string | null>(null);
   // Result of the last Resend, shown on its row.
   const [resend, setResend] = useState<{ id: string; state: "sending" | "sent" | "failed"; message?: string } | null>(null);
@@ -93,6 +94,11 @@ export function InvitationsList({ organizationId, invitations, isOwner }: Invita
         }
         throw new Error(errorMessage);
       }
+
+      // Nothing is sent for an expired invitation, so that is not a failure.
+      const data: { emailSent?: boolean } = await res.json().catch(() => ({}));
+      const revoked = invitations.find((inv) => inv.id === confirmInvitation.id);
+      setRevokeEmailFailed(data.emailSent === false && !!revoked && new Date(revoked.expiresAt) > new Date());
 
       // Explicit success feedback within modal before auto-close
       setIsRevokeSuccess(true);
@@ -232,12 +238,12 @@ export function InvitationsList({ organizationId, invitations, isOwner }: Invita
         title="Revoke invitation?"
         description={
           confirmInvitation
-            ? `Revoke the pending invitation sent to ${confirmInvitation.email}? The invitation link will no longer work, and they will not be able to join this workspace using this invitation.`
+            ? `Revoke the pending invitation sent to ${confirmInvitation.email}? The invitation link will no longer work. If it has not expired yet, they will get an email saying so.`
             : ""
         }
         confirmLabel="Revoke invitation"
         loadingLabel="Revoking invitation..."
-        successLabel="Invitation revoked!"
+        successLabel={revokeEmailFailed ? "Revoked, but the email could not be sent" : "Invitation revoked!"}
         variant="destructive"
         isLoading={isRevoking}
         isSuccess={isRevokeSuccess}
