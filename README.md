@@ -111,21 +111,9 @@ docker compose up -d
 ```
 *This starts a local PostgreSQL 15 container listening on port `5432` with database `saas_starter`.*
 
-### 3. Set Up the Backend & Database
+### 3. Install the Frontend
 ```bash
-cd apps/api
-npm install
-
-# Create the database roles
-npm run db:setup
-
-# Apply Prisma database migrations
-npx prisma migrate dev
-```
-
-### 4. Install the Frontend
-```bash
-cd ../web
+cd apps/web
 npm install
 ```
 
