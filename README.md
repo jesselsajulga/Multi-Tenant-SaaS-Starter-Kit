@@ -97,34 +97,6 @@ The system employs a strict multi-tenant boundary where an **Organization** acts
 
 ---
 
-## Environment Variables
-
-The project uses separate `.env` files for the API and Web applications. Sample templates are available in [apps/api/.env.example](file:///c:/Side%20Projects/Software%20Engineering%20Full%20Stack%20Development/Multi%20Tenant%20SaaS%20Starter%20Kit/multi-tenant-saas-starter/apps/api/.env.example) and [apps/web/.env.example](file:///c:/Side%20Projects/Software%20Engineering%20Full%20Stack%20Development/Multi%20Tenant%20SaaS%20Starter%20Kit/multi-tenant-saas-starter/apps/web/.env.example).
-
-### Backend (`apps/api/.env`)
-
-| Variable | Description | Example / Default |
-| :--- | :--- | :--- |
-| `DATABASE_URL` | PostgreSQL owner login, for migrations and `db:setup` only | `postgresql://postgres:password@localhost:5432/saas_starter?schema=public` |
-| `TENANT_DATABASE_URL` | Limited login for workspace data (`app_tenant`) | `postgresql://app_tenant:<password>@localhost:5432/saas_starter?schema=public` |
-| `SYSTEM_DATABASE_URL` | Limited login for sign-in, billing, workspace deletion and the worker (`app_system`) | `postgresql://app_system:<password>@localhost:5432/saas_starter?schema=public` |
-| `FRONTEND_URL` | Base URL of web client for CORS and redirects | `http://localhost:3000` |
-| `STRIPE_SECRET_KEY` | Stripe secret API key | `sk_test_...` |
-| `STRIPE_WEBHOOK_SECRET` | Stripe webhook signing secret | `whsec_...` |
-| `STRIPE_PRICE_PRO` | Stripe Price ID for Pro plan checkout | `price_...` |
-| `GOOGLE_CLIENT_ID` | Google OAuth client ID | `...apps.googleusercontent.com` |
-| `GOOGLE_CLIENT_SECRET` | Google OAuth client secret | `GOCSPX-...` |
-| `GOOGLE_REDIRECT_URI` | Google OAuth callback URL | `http://localhost:4000/auth/sso/google/callback` |
-
-### Frontend (`apps/web/.env`)
-
-| Variable | Description | Example / Default |
-| :--- | :--- | :--- |
-| `NEXT_PUBLIC_API_URL` | Base URL of the Fastify API | `http://localhost:4000` |
-| `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | Stripe publishable key | `pk_test_...` |
-
----
-
 ## Installation & Setup
 
 ### 1. Clone the Repository
@@ -145,17 +117,16 @@ cd apps/api
 cp .env.example .env
 npm install
 
-# Choose passwords for TENANT_DATABASE_URL and SYSTEM_DATABASE_URL in the settings file, then create the database roles
+# Fill in the settings file (its comments explain each value), then create the database roles
 npm run db:setup
 
 # Apply Prisma database migrations
 npx prisma migrate dev
 ```
 
-### 4. Configure Frontend Environment
+### 4. Install the Frontend
 ```bash
 cd ../web
-cp .env.example .env
 npm install
 ```
 
