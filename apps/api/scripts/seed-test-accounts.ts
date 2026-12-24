@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { prisma } from "../src/db";
+import { adminDb as prisma } from "../tests/admin-db";
 import { createHash } from "node:crypto";
 import { hashPassword } from "../src/auth/password";
 

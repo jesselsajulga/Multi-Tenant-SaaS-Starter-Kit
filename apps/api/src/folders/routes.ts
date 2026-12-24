@@ -5,7 +5,7 @@ import { createAuditLog } from "../audit/logger";
 import { notifyActivity } from "../notifications/service";
 import { createFolderSchema, listFoldersQuerySchema, updateFolderSchema } from "./schema";
 import { collectFolderSubtree } from "./subtree";
-import { prisma } from "../db";
+import { tenantDb } from "../db";
 import { storageBucket } from "../storage/client";
 import { lockForProjectDeletion, uploadWindowClosesAt } from "../storage/lifecycle";
 import { z } from "zod";
@@ -44,7 +44,7 @@ async function moveFolder(
     const { orgId, projectId, folderId, data, actor } = input;
 
     try {
-        const outcome = await prisma.$transaction(async (tx) => {
+        const outcome = await tenantDb.$transaction(async (tx) => {
             await tx.$executeRaw`SET LOCAL ROLE app_user;`;
             await tx.$executeRaw`
                 SELECT set_config('app.current_tenant_id', ${orgId}, TRUE)
@@ -519,7 +519,7 @@ export async function folderRoutes(app: FastifyInstance) {
         // One raw transaction: the subtree's files are deleted and their objects queued
         // for cleanup atomically with the folders (File.folderId is SET NULL, so a plain
         // folder delete would move them to the project root instead).
-        const result = await prisma.$transaction(async (tx) => {
+        const result = await tenantDb.$transaction(async (tx) => {
             await tx.$executeRaw`SET LOCAL ROLE app_user;`;
             await tx.$executeRaw`
                 SELECT set_config('app.current_tenant_id', ${orgId}, TRUE)

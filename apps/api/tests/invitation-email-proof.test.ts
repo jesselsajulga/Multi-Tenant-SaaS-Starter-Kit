@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../src/app';
 import { prisma } from '../src/db';
+import { adminDb } from './admin-db';
 import { createTestUser, createTestOrg, markEmailVerified } from './test-utils';
 
 // Sign-up does not verify email addresses. Someone who registers with an invited address
@@ -41,7 +42,7 @@ describe('Invitation acceptance requires proof of email ownership', () => {
   // An invitation whose raw token the test knows, as if read from the email.
   async function inviteWithToken(email: string) {
     const token = crypto.randomBytes(32).toString('hex');
-    const invitation = await prisma.organizationInvitation.create({
+    const invitation = await adminDb.organizationInvitation.create({
       data: {
         organizationId: orgId,
         email,

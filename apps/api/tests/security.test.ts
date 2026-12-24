@@ -3,6 +3,7 @@ import request from 'supertest';
 import { buildApp } from '../src/app';
 import { FastifyInstance } from 'fastify';
 import { prisma } from '../src/db';
+import { adminDb } from './admin-db';
 import { createTestUser, createTestOrg } from './test-utils';
 
 describe('Security Integration Tests (HTTP & Application Boundary)', () => {
@@ -100,7 +101,7 @@ describe('Security Integration Tests (HTTP & Application Boundary)', () => {
       const user = await createTestUser(app, 'session-expiry');
 
       // Manually set session expiresAt to the past in the database
-      await prisma.session.updateMany({
+      await adminDb.session.updateMany({
         where: { userId: user.userId },
         data: { expiresAt: new Date(Date.now() - 10000) },
       });

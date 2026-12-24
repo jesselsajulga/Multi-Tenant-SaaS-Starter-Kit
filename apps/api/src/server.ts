@@ -1,6 +1,6 @@
 import "dotenv/config";
 import { buildApp } from "./app";
-import { prisma } from "./db";
+import { assertLimitedLogins, disconnectDatabases } from "./db";
 import { createShutdownHandler } from "./shutdown";
 import { ensureStorageBucket } from "./storage/client";
 import { assertEmailConfigured } from "./email/transport";
@@ -24,13 +24,14 @@ const shutdown = createShutdownHandler({
     // Stop claiming jobs and let the in-flight job settle before closing the DB pool.
     () => cleanupWorker?.stop(),
     () => app.close(),
-    () => prisma.$disconnect(),
+    () => disconnectDatabases(),
   ],
 });
 
 const start = async () => {
   try {
     assertEmailConfigured();
+    await assertLimitedLogins();
     await ensureStorageBucket();
 
     await app.listen({
@@ -58,7 +59,7 @@ const start = async () => {
   } catch (error) {
     // Bucket, database and worker checks fail with SDK/driver errors; see storage/safe-error.ts.
     app.log.error({ err: safeErrorSummary(error), frames: safeStackFrames(error) }, "Startup failed");
-    await prisma.$disconnect();
+    await disconnectDatabases();
     process.exit(1);
   }
 };

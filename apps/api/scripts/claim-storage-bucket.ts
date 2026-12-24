@@ -1,7 +1,7 @@
 import "dotenv/config";
 
 // Usage: npx tsx scripts/claim-storage-bucket.ts --bucket <bucket> --database <database>
-// Marks the configured bucket as owned by the database in DATABASE_URL, which lets
+// Marks the configured bucket as owned by the database in SYSTEM_DATABASE_URL, which lets
 // the storage reconciler run against it. Run it only when no other database uses
 // this bucket. Never overwrites an existing marker: to move ownership, delete the
 // marker by hand first. Both flags must match the live configuration.

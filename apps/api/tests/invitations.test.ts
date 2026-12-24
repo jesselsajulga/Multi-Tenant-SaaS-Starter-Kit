@@ -4,6 +4,7 @@ import { buildApp } from '../src/app';
 import { FastifyInstance } from 'fastify';
 import { createTestUser, createTestOrg } from './test-utils';
 import { prisma } from '../src/db';
+import { adminDb } from './admin-db';
 
 describe('Invitations API', () => {
   let app: FastifyInstance;
@@ -96,7 +97,7 @@ describe('Invitations API', () => {
       const rawToken = 'test-pending-token-' + Date.now();
       const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
 
-      await prisma.organizationInvitation.create({
+      await adminDb.organizationInvitation.create({
         data: {
           organizationId: orgId,
           email: 'pending-test@example.com',
@@ -122,7 +123,7 @@ describe('Invitations API', () => {
       const rawToken = 'test-expired-token-' + Date.now();
       const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
 
-      await prisma.organizationInvitation.create({
+      await adminDb.organizationInvitation.create({
         data: {
           organizationId: orgId,
           email: 'expired-test@example.com',
@@ -145,7 +146,7 @@ describe('Invitations API', () => {
       const rawToken = 'test-canceled-token-' + Date.now();
       const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
 
-      await prisma.organizationInvitation.create({
+      await adminDb.organizationInvitation.create({
         data: {
           organizationId: orgId,
           email: 'canceled-test@example.com',
@@ -168,7 +169,7 @@ describe('Invitations API', () => {
       const rawToken = 'test-accepted-token-' + Date.now();
       const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
 
-      await prisma.organizationInvitation.create({
+      await adminDb.organizationInvitation.create({
         data: {
           organizationId: orgId,
           email: 'accepted-test@example.com',
@@ -191,7 +192,7 @@ describe('Invitations API', () => {
       const rawToken = 'test-declined-token-' + Date.now();
       const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
 
-      await prisma.organizationInvitation.create({
+      await adminDb.organizationInvitation.create({
         data: {
           organizationId: orgId,
           email: 'declined-test@example.com',

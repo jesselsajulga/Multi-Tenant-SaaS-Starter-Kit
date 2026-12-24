@@ -5,7 +5,7 @@ import { authenticateRequest } from "../auth/authenticate";
 import { authorizeRequest } from "../auth/authorize";
 import { createAuditLog } from "../audit/logger";
 import { notifyActivity } from "../notifications/service";
-import { prisma } from "../db";
+import { tenantDb } from "../db";
 import { storageBucket } from "../storage/client";
 import {
     lockForFileCreation,
@@ -113,7 +113,7 @@ export async function fileRoutes(app: FastifyInstance) {
         });
 
         // One transaction as app_user (RLS applies), mirroring project deletion.
-        const file = await prisma.$transaction(async (tx) => {
+        const file = await tenantDb.$transaction(async (tx) => {
             await tx.$executeRaw`SET LOCAL ROLE app_user;`;
             await tx.$executeRaw`
                 SELECT set_config('app.current_tenant_id', ${access.orgId}, TRUE)
@@ -281,7 +281,7 @@ export async function fileRoutes(app: FastifyInstance) {
 
         // One explicit app_user transaction: READY and its audit entry commit or roll
         // back together (tenantPrisma.$transaction runs each call separately).
-        const updatedFile = await prisma.$transaction(async (tx) => {
+        const updatedFile = await tenantDb.$transaction(async (tx) => {
             await tx.$executeRaw`SET LOCAL ROLE app_user;`;
             await tx.$executeRaw`
                 SELECT set_config('app.current_tenant_id', ${access.orgId}, TRUE)
@@ -531,7 +531,7 @@ export async function fileRoutes(app: FastifyInstance) {
         // transaction): the follow-up job, audit entry and row removal commit together.
         // If it fails, the row survives and still leads to this key on a later delete,
         // project/organization deletion, or reconciliation.
-        const deletedFile = await prisma.$transaction(async (tx) => {
+        const deletedFile = await tenantDb.$transaction(async (tx) => {
             await tx.$executeRaw`SET LOCAL ROLE app_user;`;
             await tx.$executeRaw`
                 SELECT set_config('app.current_tenant_id', ${access.orgId}, TRUE)

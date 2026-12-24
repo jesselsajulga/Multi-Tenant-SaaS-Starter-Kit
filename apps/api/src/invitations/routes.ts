@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { prisma } from "../db.js";
+import { prisma, tenantDb } from "../db.js";
 import { authenticateRequest } from "../auth/authenticate.js";
 import { authorizeOrganizationAccess } from "../auth/authorize";
 import { markEmailVerified } from "../auth/email-tokens";
@@ -306,7 +306,7 @@ export async function invitationRoutes(app: FastifyInstance) {
     try {
       // One raw transaction with the tenant RLS context, so the new link and its audit entry
       // commit together (tenantPrisma.$transaction would commit each write on its own).
-      await prisma.$transaction(async (tx) => {
+      await tenantDb.$transaction(async (tx) => {
         await tx.$executeRaw`SET LOCAL ROLE app_user`;
         await tx.$executeRaw`SELECT set_config('app.current_tenant_id', ${organizationId}, TRUE)`;
         // Conditional update: an invitation accepted or revoked meanwhile is left alone.

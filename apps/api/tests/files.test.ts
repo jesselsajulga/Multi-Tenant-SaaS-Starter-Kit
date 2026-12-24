@@ -26,6 +26,7 @@ vi.mock("../src/storage/service", () => ({
 }));
 
 import { prisma } from "../src/db";
+import { adminDb } from "./admin-db";
 import {
     createUploadUrl,
     getStoredObjectMetadata,
@@ -357,7 +358,7 @@ describe("Files API", () => {
         const folderId = folder.body.folder.id;
 
         vi.mocked(createUploadUrl).mockImplementationOnce(async () => {
-            await prisma.folder.delete({ where: { id: folderId } });
+            await adminDb.folder.delete({ where: { id: folderId } });
             return "http://localhost:9000/saas-files/test-upload";
         });
 

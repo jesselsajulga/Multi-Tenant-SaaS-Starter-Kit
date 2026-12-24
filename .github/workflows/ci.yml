@@ -37,6 +37,9 @@ jobs:
 
     env:
       DATABASE_URL: "postgresql://root:rootpassword@localhost:5432/saas_test_db?schema=public"
+      # The API's two limited logins; db:setup gives them these throwaway passwords.
+      TENANT_DATABASE_URL: "postgresql://app_tenant:ci-tenant@localhost:5432/saas_test_db?schema=public"
+      SYSTEM_DATABASE_URL: "postgresql://app_system:ci-system@localhost:5432/saas_test_db?schema=public"
       REDIS_URL: "redis://localhost:6379"
       JWT_SECRET: "test-jwt-secret-do-not-use-in-prod"
       STRIPE_SECRET_KEY: "sk_test_fake_key_for_ci"
@@ -91,6 +94,7 @@ jobs:
       run: |
         npx prisma generate
         npx prisma migrate deploy
+        npm run db:setup
 
     # The storage integration suites wipe and race on tables, so they run only against a
     # separate database carrying the marker that tests/isolated-db.ts checks (it also
@@ -108,8 +112,8 @@ jobs:
     - name: Verify Database Roles & Security Configuration
       run: |
         PGPASSWORD=rootpassword psql -h localhost -U root -d saas_test_db -c "
-          SELECT rolname, rolsuper, rolinherit, rolcreaterole, rolcreatedb, rolcanlogin 
-          FROM pg_roles WHERE rolname = 'app_user';
+          SELECT rolname, rolsuper, rolinherit, rolcreaterole, rolcreatedb, rolcanlogin, rolbypassrls
+          FROM pg_roles WHERE rolname IN ('app_user', 'app_tenant', 'app_system');
         "
 
 
@@ -159,6 +163,9 @@ jobs:
 
     env:
       DATABASE_URL: "postgresql://root:rootpassword@localhost:5432/saas_e2e?schema=public"
+      # The API's two limited logins; db:setup gives them these throwaway passwords.
+      TENANT_DATABASE_URL: "postgresql://app_tenant:ci-tenant@localhost:5432/saas_e2e?schema=public"
+      SYSTEM_DATABASE_URL: "postgresql://app_system:ci-system@localhost:5432/saas_e2e?schema=public"
       E2E_DATABASE_URL: "postgresql://root:rootpassword@localhost:5432/saas_e2e?schema=public"
       STRIPE_SECRET_KEY: "sk_test_fake_key_for_ci"
       STRIPE_WEBHOOK_SECRET: "whsec_fake_key_for_ci"
@@ -229,6 +236,7 @@ jobs:
       run: |
         npx prisma generate
         npx prisma migrate deploy
+        npm run db:setup
 
     - name: Cache Playwright browsers
       uses: actions/cache@v4

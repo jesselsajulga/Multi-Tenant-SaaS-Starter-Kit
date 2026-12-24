@@ -3,6 +3,7 @@ import request from 'supertest';
 import { buildApp } from '../src/app';
 import { FastifyInstance } from 'fastify';
 import { prisma } from '../src/db';
+import { adminDb } from './admin-db';
 import { createTestUser, createTestOrg } from './test-utils';
 import { storageBucket } from '../src/storage/client';
 
@@ -49,7 +50,7 @@ describe('Workspace Deletion & Owner-Only Access Control Matrix', () => {
 
     // Create child records in Org A to verify complete cascade
     // 1. Project
-    const orgAProject = await prisma.project.create({
+    const orgAProject = await adminDb.project.create({
       data: {
         name: 'Project in Org A',
         organizationId: orgAId
@@ -59,7 +60,7 @@ describe('Workspace Deletion & Owner-Only Access Control Matrix', () => {
     orgAProjectId = orgAProject.id;
     orgAStorageKey = `${orgAId}/${orgAProjectId}/org-a-test-file`;
 
-    await prisma.file.create({
+    await adminDb.file.create({
       data: {
         name: 'org-a-test-file.txt',
         originalName: 'org-a-test-file.txt',
@@ -74,7 +75,7 @@ describe('Workspace Deletion & Owner-Only Access Control Matrix', () => {
     });
 
     // 2. Invitation
-    await prisma.organizationInvitation.create({
+    await adminDb.organizationInvitation.create({
       data: {
         organizationId: orgAId,
         email: 'pending-invite@example.com',
@@ -98,7 +99,7 @@ describe('Workspace Deletion & Owner-Only Access Control Matrix', () => {
     });
 
     // 4. FeatureFlag
-    await prisma.featureFlag.create({
+    await adminDb.featureFlag.create({
       data: {
         organizationId: orgAId,
         key: 'beta_feature',
@@ -107,7 +108,7 @@ describe('Workspace Deletion & Owner-Only Access Control Matrix', () => {
     });
 
     // 5. UsageEvent
-    await prisma.usageEvent.create({
+    await adminDb.usageEvent.create({
       data: {
         organizationId: orgAId,
         metric: 'STORAGE_MB',
@@ -116,7 +117,7 @@ describe('Workspace Deletion & Owner-Only Access Control Matrix', () => {
     });
 
     // Also create child Project in Org B to verify isolation
-    await prisma.project.create({
+    await adminDb.project.create({
       data: {
         name: 'Project in Org B',
         organizationId: orgBId
@@ -181,7 +182,7 @@ describe('Workspace Deletion & Owner-Only Access Control Matrix', () => {
     const tempOrgId = tempOrgRes.organization.id;
 
     // Create a project
-    await prisma.project.create({
+    await adminDb.project.create({
       data: {
         name: 'Rollback Project',
         organizationId: tempOrgId
@@ -257,7 +258,7 @@ describe('Workspace Deletion & Owner-Only Access Control Matrix', () => {
     const auditLogs = await prisma.auditLog.findMany({ where: { organizationId: orgAId } });
     expect(auditLogs.length).toBe(0);
 
-    const featureFlags = await prisma.featureFlag.findMany({ where: { organizationId: orgAId } });
+    const featureFlags = await adminDb.featureFlag.findMany({ where: { organizationId: orgAId } });
     expect(featureFlags.length).toBe(0);
 
     const usageEvents = await prisma.usageEvent.findMany({ where: { organizationId: orgAId } });

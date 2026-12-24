@@ -18,12 +18,15 @@ describe.skipIf(!testDatabaseUrl)("storage cleanup worker against Postgres", () 
     let verifiedIsolated = false;
     let releaseSuiteLock: (() => Promise<void>) | undefined;
     let prisma: Db["prisma"];
+    let tenantDb: Db["tenantDb"];
+    let adminDb: typeof import("./admin-db").adminDb;
     let worker: Worker;
 
     beforeAll(async () => {
         releaseSuiteLock = await useIsolatedTestDatabase();
         verifiedIsolated = true;
-        ({ prisma } = await import("../src/db"));
+        ({ prisma, tenantDb } = await import("../src/db"));
+        ({ adminDb } = await import("./admin-db"));
         worker = await import("../src/workers/storage-cleanup.worker");
     }, SUITE_LOCK_TIMEOUT_MS);
 
@@ -38,7 +41,7 @@ describe.skipIf(!testDatabaseUrl)("storage cleanup worker against Postgres", () 
         vi.clearAllMocks();
         deleteStoredObject.mockReset().mockResolvedValue(undefined);
         // Table-wide: leftovers from other suites would otherwise be claimed here.
-        await prisma.storageCleanupJob.deleteMany();
+        await adminDb.storageCleanupJob.deleteMany();
     });
 
     const quiet = { info: () => {}, warn: () => {}, error: () => {} };
@@ -257,7 +260,7 @@ describe.skipIf(!testDatabaseUrl)("storage cleanup worker against Postgres", () 
 
     it("rejects a role subject to forced RLS (app_user)", async () => {
         await expect(
-            prisma.$transaction(async (tx) => {
+            tenantDb.$transaction(async (tx) => {
                 await tx.$executeRaw`SET LOCAL ROLE app_user`;
                 return worker.verifyStorageCleanupAccess(tx);
             })

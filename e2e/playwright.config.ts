@@ -2,7 +2,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig, devices } from "@playwright/test";
 import dotenv from "dotenv";
-import { E2E_BUCKET } from "./scripts/guard.mjs";
+import { E2E_BUCKET, testLogins } from "./scripts/guard.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.join(here, ".env"), quiet: true });
@@ -31,6 +31,7 @@ export default defineConfig({
         ...process.env,
         PORT: "4100",
         DATABASE_URL: process.env.E2E_DATABASE_URL ?? "",
+        ...testLogins(process.env.E2E_DATABASE_URL),
         S3_BUCKET: E2E_BUCKET,
         FRONTEND_URL: WEB_URL,
         STORAGE_CLEANUP_WORKER_ENABLED: "false",

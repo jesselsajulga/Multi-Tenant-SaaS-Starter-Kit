@@ -57,6 +57,7 @@ async function stillPending(promise: Promise<unknown>, ms = 400): Promise<boolea
 describe.skipIf(!testDatabaseUrl)("storage lifecycle races against Postgres", () => {
     let app: FastifyInstance;
     let prisma: Db["prisma"];
+    let adminDb: typeof import("./admin-db").adminDb;
     let lifecycle: Lifecycle;
     let owner: Awaited<ReturnType<typeof createTestUser>>;
     let orgId: string;
@@ -68,6 +69,7 @@ describe.skipIf(!testDatabaseUrl)("storage lifecycle races against Postgres", ()
     beforeAll(async () => {
         releaseSuiteLock = await useIsolatedTestDatabase();
         ({ prisma } = await import("../src/db"));
+        ({ adminDb } = await import("./admin-db"));
         lifecycle = await import("../src/storage/lifecycle");
         worker = await import("../src/workers/storage-cleanup.worker");
         const { buildApp } = await import("../src/app");
@@ -131,7 +133,7 @@ describe.skipIf(!testDatabaseUrl)("storage lifecycle races against Postgres", ()
     async function holdTransaction(hold: (tx: Tx) => Promise<void>, beforeCommit?: (tx: Tx) => Promise<void>) {
         const held = deferred();
         const release = deferred();
-        const committed = prisma.$transaction(
+        const committed = adminDb.$transaction(
             async (tx) => {
                 await hold(tx);
                 held.resolve();
