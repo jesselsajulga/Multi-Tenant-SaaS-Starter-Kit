@@ -241,6 +241,10 @@ When multiple tenant writes must succeed or fail together, use the established r
 
 Use `getUserPrisma(userId, email)` for user-scoped workflows such as notifications and invitations. Preserve its user context.
 
+Project, folder and file activity reaches the other members through `notifyActivity`
+(`src/notifications/service.ts`). Call it after the action commits, never inside its transaction: it
+uses the root client, because RLS lets `app_user` write only its own notifications, and it never throws.
+
 ### RLS migrations
 
 RLS policies and grants are maintained in handwritten SQL migrations.

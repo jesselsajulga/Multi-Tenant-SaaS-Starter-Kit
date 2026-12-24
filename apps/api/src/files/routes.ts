@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { authenticateRequest } from "../auth/authenticate";
 import { authorizeRequest } from "../auth/authorize";
 import { createAuditLog } from "../audit/logger";
+import { notifyActivity } from "../notifications/service";
 import { prisma } from "../db";
 import { storageBucket } from "../storage/client";
 import {
@@ -334,6 +335,14 @@ export async function fileRoutes(app: FastifyInstance) {
             });
         }
 
+        await notifyActivity(app.log, {
+            type: "FILE_UPLOADED",
+            organizationId: access.orgId,
+            actor: { id: auth.user.id, email: auth.user.email },
+            itemName: updatedFile.name,
+            projectId,
+        });
+
         return reply.status(200).send({
             file: serializeFile(updatedFile),
             message: "File upload completed",
@@ -522,7 +531,7 @@ export async function fileRoutes(app: FastifyInstance) {
         // transaction): the follow-up job, audit entry and row removal commit together.
         // If it fails, the row survives and still leads to this key on a later delete,
         // project/organization deletion, or reconciliation.
-        await prisma.$transaction(async (tx) => {
+        const deletedFile = await prisma.$transaction(async (tx) => {
             await tx.$executeRaw`SET LOCAL ROLE app_user;`;
             await tx.$executeRaw`
                 SELECT set_config('app.current_tenant_id', ${access.orgId}, TRUE)
@@ -557,10 +566,21 @@ export async function fileRoutes(app: FastifyInstance) {
                 },
             });
 
-            await tx.file.delete({
+            return tx.file.delete({
                 where: { id: fileId },
             });
         });
+
+        // An unfinished upload was never visible to anyone else.
+        if (deletedFile.status === "READY") {
+            await notifyActivity(app.log, {
+                type: "FILE_DELETED",
+                organizationId: access.orgId,
+                actor: { id: auth.user.id, email: auth.user.email },
+                itemName: file.name,
+                projectId,
+            });
+        }
 
         return reply.status(200).send({
             message: "File deleted successfully",

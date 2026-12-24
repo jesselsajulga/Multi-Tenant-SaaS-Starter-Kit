@@ -4,6 +4,8 @@ import {
   XCircle,
   UserMinus,
   FolderMinus,
+  FolderPlus,
+  Upload,
   Trash2,
   Bell,
   type LucideIcon,
@@ -72,6 +74,60 @@ export function getNotificationPresentation(type: string): NotificationPresentat
         iconColor: "text-red-600",
         badgeLabel: "Deleted",
         defaultTitle: "Workspace Deleted",
+      };
+
+    case "PROJECT_CREATED":
+      return {
+        icon: FolderPlus,
+        iconBgColor: "bg-green-50",
+        iconColor: "text-green-600",
+        badgeLabel: "Project",
+        defaultTitle: "Project created",
+      };
+
+    case "PROJECT_DELETED":
+      return {
+        icon: FolderMinus,
+        iconBgColor: "bg-red-50",
+        iconColor: "text-red-600",
+        badgeLabel: "Project",
+        defaultTitle: "Project deleted",
+      };
+
+    case "FOLDER_CREATED":
+      return {
+        icon: FolderPlus,
+        iconBgColor: "bg-blue-50",
+        iconColor: "text-blue-600",
+        badgeLabel: "Folder",
+        defaultTitle: "Folder created",
+      };
+
+    case "FOLDER_DELETED":
+      return {
+        icon: FolderMinus,
+        iconBgColor: "bg-red-50",
+        iconColor: "text-red-600",
+        badgeLabel: "Folder",
+        defaultTitle: "Folder deleted",
+      };
+
+    case "FILE_UPLOADED":
+      return {
+        icon: Upload,
+        iconBgColor: "bg-blue-50",
+        iconColor: "text-blue-600",
+        badgeLabel: "File",
+        defaultTitle: "File uploaded",
+      };
+
+    case "FILE_DELETED":
+      return {
+        icon: Trash2,
+        iconBgColor: "bg-red-50",
+        iconColor: "text-red-600",
+        badgeLabel: "File",
+        defaultTitle: "File deleted",
       };
 
     default:

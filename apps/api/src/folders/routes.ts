@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { authenticateRequest } from "../auth/authenticate";
 import { authorizeRequest } from "../auth/authorize";
 import { createAuditLog } from "../audit/logger";
+import { notifyActivity } from "../notifications/service";
 import { createFolderSchema, listFoldersQuerySchema, updateFolderSchema } from "./schema";
 import { collectFolderSubtree } from "./subtree";
 import { prisma } from "../db";
@@ -184,6 +185,14 @@ export async function folderRoutes(app: FastifyInstance) {
             });
 
             return createdFolder;
+        });
+
+        await notifyActivity(app.log, {
+            type: "FOLDER_CREATED",
+            organizationId: access.orgId,
+            actor: { id: auth.user.id, email: auth.user.email },
+            itemName: folder.name,
+            projectId,
         });
 
         return reply.status(201).send({ folder });
@@ -574,16 +583,24 @@ export async function folderRoutes(app: FastifyInstance) {
             // Subfolders cascade.
             await tx.folder.delete({ where: { id: folderId } });
 
-            return counts;
+            return { name: folder.name, counts };
         });
 
         if (!result) {
             return reply.status(404).send({ error: "Folder not found" });
         }
 
+        await notifyActivity(app.log, {
+            type: "FOLDER_DELETED",
+            organizationId: orgId,
+            actor: { id: auth.user.id, email: auth.user.email },
+            itemName: result.name,
+            projectId,
+        });
+
         return reply.status(200).send({
             message: "Folder deleted",
-            ...result,
+            ...result.counts,
         });
     });
 }

@@ -101,6 +101,8 @@ passes and the privilege migration. One accident loses it.
 - [x] Direct member-add endpoint removed; invitations are the only way in
 - [x] Notification feed with pagination and unread counts; invitations are answered only through the
       emailed link
+- [x] Activity notifications: members hear about projects, folders and files that others create,
+      upload or delete; repeats within 10 minutes are grouped (`tests/activity-notifications.test.ts`)
 - [x] Invitation email replaces the simulated log line (Phase 5); the accept link is never logged
 
 ## Phase 5 — Email delivery (new; blocks production invitations)
