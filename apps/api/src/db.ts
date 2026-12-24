@@ -1,13 +1,12 @@
-import { Pool } from 'pg';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient } from "./generated/prisma/client";
+import { Prisma, PrismaClient } from "./generated/prisma/client";
 import { SafeMessageError } from "./storage/safe-error";
 
 // DATABASE_URL (the tables' owner) is for migrations and setup only: no fallback to it here.
 function connect(name: "TENANT_DATABASE_URL" | "SYSTEM_DATABASE_URL") {
   const connectionString = process.env[name];
   if (!connectionString) throw new Error(`${name} is not set`);
-  return new PrismaClient({ adapter: new PrismaPg(new Pool({ connectionString })) });
+  return new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
 }
 
 // Workspace data. Can do nothing until the transaction runs SET LOCAL ROLE app_user.
@@ -36,16 +35,21 @@ export async function disconnectDatabases() {
 }
 
 export function getTenantPrisma(tenantId: string) {
+  // One transaction, as app_user in this workspace: everything in `run` commits together or not at all.
+  const inTenant = <T>(run: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> =>
+    tenantDb.$transaction(async (tx) => {
+      await tx.$executeRaw`SET LOCAL ROLE app_user;`;
+      await tx.$executeRaw`SELECT set_config('app.current_tenant_id', ${tenantId}, TRUE)`;
+      return run(tx);
+    });
+
   return tenantDb.$extends({
+    // Prisma's own $transaction would run each call through the wrapper below, committing it separately.
+    client: { $transaction: inTenant },
     query: {
       $allModels: {
         async $allOperations({ model, operation, args }) {
-          return tenantDb.$transaction(async (tx) => {
-            // Drop privileges for this transaction so RLS applies
-            await tx.$executeRaw`SET LOCAL ROLE app_user;`;
-            await tx.$executeRaw`SELECT set_config('app.current_tenant_id', ${tenantId}, TRUE)`;
-            return (tx as any)[model][operation](args);
-          });
+          return inTenant((tx) => (tx as any)[model][operation](args));
         },
       },
     },

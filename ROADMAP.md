@@ -27,8 +27,8 @@ Last updated 2026-12-24. Reviewed 2026-12-16 against the code, 54 commits (2026-
 security fixes come before features that build on them; one phase at a time.
 
 **You are here:** Phases 8 and 9 done; Phase 5 emails and Phase 2 email verification, password
-reset and change done (Mailpit locally) → now: Phase 3 database logins
-(live on dev; CI left).
+reset and change done (Mailpit locally); Phase 3
+database logins done → next: `Organization` / `User` row policies (Phase 3).
 
 ---
 
@@ -90,15 +90,14 @@ passes and the privilege migration. One accident loses it.
 - [x] Least-privilege `app_user` grants, column-restricted `User` / `Organization`, regression test
 - [x] Workspace create, switch, update, multi-phase deletion with Stripe cancel and cascade
 - [x] Cross-tenant tests (tenancy, security, inbox RLS suites)
-- [~] Atomic tenant writes: files, project deletion and invitation resend are atomic; invitation
-      create/revoke and folder and project create/update still use the non-atomic `tenantPrisma.$transaction`
-- [~] API connects as non-superuser logins: `app_tenant` for workspace data, `app_system` for auth,
-      webhooks, deletion and the worker, with only the grants each uses. Live on dev; left: green CI on
-      a fresh database
+- [x] Atomic tenant writes: project, folder, file and invitation changes commit with their audit entry
+      (`tests/atomic-writes.test.ts`)
+- [x] API connects as non-superuser logins: `app_tenant` for workspace data, `app_system` for auth,
+      webhooks, deletion and the worker, with only the grants each uses.
 - [ ] Row policies on `Organization` and `User`, so `app_user` cannot list workspace ids or emails
-- [ ] Billing routes read and create a workspace's `Subscription` through `tenantPrisma` instead of
-      `app_system` (safe today: they filter by the authorized workspace)
-- [ ] `requeue-storage-cleanup-jobs.ts` requires a matching `--database`, as the claim script does
+- [x] Billing routes read and create a workspace's `Subscription` through `tenantPrisma`
+- [ ] Drop `app_system`'s unused INSERT on `Subscription` (with the next migration)
+- [x] `requeue-storage-cleanup-jobs.ts` requires a matching `--database`, as the claim script does
 
 ## Phase 4 — Team, invitations, notifications
 
@@ -138,6 +137,7 @@ passes and the privilege migration. One accident loses it.
 
 ## Phase 6 — Audit, flags, billing
 
+- [ ] Renaming a workspace and changing feature flags write no audit entry
 - [x] Append-only audit log (trigger-protected), owner audit page
 - [x] Per-organization feature flags with admin page
 - [x] Stripe checkout and portal; webhook signed, idempotent, order-safe at pinned API version
@@ -207,7 +207,7 @@ passes and the privilege migration. One accident loses it.
 
 ## Phase 11 — Production gate (nothing ships to real users before this)
 
-- [ ] Phase 3 database roles done (no superuser connection)
+- [x] Phase 3 database roles done (no superuser connection)
 - [ ] Frontend security headers (CSP, frame-ancestors, referrer policy)
 - [ ] Trusted proxy config; shared rate-limit store for more than one API instance
 - [ ] Dependency audit; remove unused deps (`@fastify/multipart`)

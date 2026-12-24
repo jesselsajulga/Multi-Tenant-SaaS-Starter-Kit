@@ -305,7 +305,7 @@ export async function invitationRoutes(app: FastifyInstance) {
 
     try {
       // One raw transaction with the tenant RLS context, so the new link and its audit entry
-      // commit together (tenantPrisma.$transaction would commit each write on its own).
+      // commit together.
       await tenantDb.$transaction(async (tx) => {
         await tx.$executeRaw`SET LOCAL ROLE app_user`;
         await tx.$executeRaw`SELECT set_config('app.current_tenant_id', ${organizationId}, TRUE)`;
