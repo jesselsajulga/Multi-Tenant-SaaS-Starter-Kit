@@ -99,13 +99,13 @@ The system employs a strict multi-tenant boundary where an **Organization** acts
 
 ## Environment Variables
 
-The project uses separate `.env` files for the API and Web applications. Sample templates are available in [apps/api/.env.example](file:///c:/Side%20Projects/Software%20Engineering%20Full%20Stack%20Development/Multi%20Tenant%20SaaS%20Starter%20Kit/multi-tenant-saas-starter/apps/api/.env.example) and [apps/web/.env.example](file:///c:/Side%20Projects/Software%20Engineering%20Full%20Stack%20Development/Multi%20Tenant%20SaaS%20Starter%20Kit/multi-tenant-saas-starter/apps/web/.env.example).
+The project uses separate `.env` files for the API and Web applications. They are git-ignored: never commit them. Every value below is an example, not a real credential. Start the API's from the template [apps/api/.env.example](apps/api/.env.example); the Web settings are listed below.
 
 ### Backend (`apps/api/.env`)
 
 | Variable | Description | Example / Default |
 | :--- | :--- | :--- |
-| `DATABASE_URL` | PostgreSQL owner login, for migrations and `db:setup` only | `postgresql://postgres:password@localhost:5432/saas_starter?schema=public` |
+| `DATABASE_URL` | PostgreSQL owner login, for migrations and `db:setup` only | `postgresql://postgres:<password>@localhost:5432/saas_starter?schema=public` |
 | `TENANT_DATABASE_URL` | Limited login for workspace data (`app_tenant`) | `postgresql://app_tenant:<password>@localhost:5432/saas_starter?schema=public` |
 | `SYSTEM_DATABASE_URL` | Limited login for sign-in, billing, workspace deletion and the worker (`app_system`) | `postgresql://app_system:<password>@localhost:5432/saas_starter?schema=public` |
 | `FRONTEND_URL` | Base URL of web client for CORS and redirects | `http://localhost:3000` |
@@ -155,7 +155,7 @@ npx prisma migrate dev
 ### 4. Configure Frontend Environment
 ```bash
 cd ../web
-cp .env.example .env
+# Create the web settings file with the two variables listed under "Frontend" above
 npm install
 ```
 
