@@ -12,20 +12,10 @@ database `saas_e2e` and bucket `saas-e2e`. Your dev servers on 3000/4000 can kee
    ```bash
    docker compose exec postgres psql -U postgres -c "CREATE DATABASE saas_e2e"
    docker compose exec postgres psql -U postgres -c "COMMENT ON DATABASE saas_e2e IS 'e2e-browser-test'"
-   cd apps/api
-   DATABASE_URL="postgresql://USER:PASSWORD@localhost:5433/saas_e2e" npm run db:setup
-   DATABASE_URL="postgresql://USER:PASSWORD@localhost:5433/saas_e2e" npx prisma migrate deploy
    ```
 
-   The API's two logins come from its own settings (`TENANT_DATABASE_URL`, `SYSTEM_DATABASE_URL`);
-   the tests move them onto the test database.
-
-3. In `e2e/`, create a file named `.env` (git-ignored) with one line:
-
-   ```
-   E2E_DATABASE_URL="postgresql://USER:PASSWORD@localhost:5433/saas_e2e"
-   ```
-
+3. Point the browser tests at `saas_e2e`, and apply the migrations to it. Never run either against
+   the dev database.
 4. `cd e2e && npm install && npx playwright install chromium`
 
 The bucket `saas-e2e` is created by the API on its first start. It is never claimed, and the
@@ -40,10 +30,10 @@ cleanup worker stays off in tests.
 ## Safety guard
 
 `scripts/guard.mjs` runs before the test API starts and refuses unless its database carries the
-`e2e-browser-test` marker and neither the database nor the bucket is the one in `apps/api/.env`.
+`e2e-browser-test` marker and neither the database nor the bucket is the dev one.
 
 ## Test data
 
 Every test signs up its own users with unique `@example.com` emails, so runs need no cleanup.
 To start from an empty database, drop it
-(`docker compose exec postgres psql -U postgres -c "DROP DATABASE saas_e2e"`) and repeat step 2.
+(`docker compose exec postgres psql -U postgres -c "DROP DATABASE saas_e2e"`) and repeat steps 2 and 3.
