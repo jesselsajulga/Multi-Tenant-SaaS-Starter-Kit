@@ -280,7 +280,7 @@ export async function fileRoutes(app: FastifyInstance) {
         }
 
         // One explicit app_user transaction: READY and its audit entry commit or roll
-        // back together (tenantPrisma.$transaction runs each call separately).
+        // back together (both writes in this one transaction).
         const updatedFile = await tenantDb.$transaction(async (tx) => {
             await tx.$executeRaw`SET LOCAL ROLE app_user;`;
             await tx.$executeRaw`

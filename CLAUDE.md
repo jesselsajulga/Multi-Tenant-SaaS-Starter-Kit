@@ -248,9 +248,9 @@ Do not add `SET LOCAL ROLE app_user` to these workflows, and keep them on `prism
 
 ### Transaction boundaries
 
-`tenantPrisma.$transaction()` does not create one atomic transaction spanning multiple separately wrapped operations. Each operation through the tenant wrapper establishes its own transaction.
+`getTenantPrisma(id).$transaction(async (tx) => ...)` is one real transaction with the tenant RLS context: everything done through `tx` commits together or not at all. Use it when a change and its audit entry must be saved together. Calls made outside it, or through `tenantPrisma` instead of `tx` inside it, each commit on their own.
 
-When multiple tenant writes must succeed or fail together, use the established raw transaction pattern with the correct RLS context.
+`getUserPrisma` has no such override: its `$transaction()` still commits each call separately.
 
 ### User-scoped operations
 
@@ -406,7 +406,7 @@ The repository includes:
 - `claim-storage-bucket.ts`
   - Arguments: `--bucket <b> --database <db>`
 - `requeue-storage-cleanup-jobs.ts`
-  - Arguments: `--all` or one or more job IDs.
+  - Arguments: `--database <db>` with `--all` or one or more job IDs.
 
 These scripts can change storage ownership or cleanup-job state. Verify the target database, bucket ownership, and intended job selection before invoking them. Never guess arguments or run ownership-claim or requeue operations against development resources without explicit authorization.
 

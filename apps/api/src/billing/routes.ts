@@ -2,7 +2,6 @@ import type { FastifyInstance } from "fastify";
 import { authenticateRequest } from "../auth/authenticate";
 import { authorizeOrganizationAccess } from "../auth/authorize";
 import { checkoutSchema } from "./schema";
-import { prisma } from "../db";
 import { stripe } from "../stripe/client";
 import { getOrganizationUsage } from "./usage-read";
 import { safeErrorSummary } from "../storage/safe-error";
@@ -19,7 +18,7 @@ export async function billingRoutes(app: FastifyInstance) {
     // 2. Authorize organization + role
     const { organizationId } = request.params as { organizationId: string };
     const authz = await authorizeOrganizationAccess(organizationId, auth.user.id, "OWNER");
-    if (authz.error) {
+    if (authz.error || !authz.tenantPrisma) {
       return reply.status(authz.status).send({ error: authz.error });
     }
 
@@ -44,7 +43,7 @@ export async function billingRoutes(app: FastifyInstance) {
     }
 
     // 5. Get or Create Stripe Customer
-    let subscription = await prisma.subscription.findUnique({
+    let subscription = await authz.tenantPrisma.subscription.findUnique({
       where: { organizationId }
     });
 
@@ -59,7 +58,7 @@ export async function billingRoutes(app: FastifyInstance) {
         customerId = customer.id;
 
         // Persist it without activating a subscription yet
-        subscription = await prisma.subscription.create({
+        subscription = await authz.tenantPrisma.subscription.create({
           data: {
             organizationId,
             stripeCustomerId: customerId
@@ -68,7 +67,7 @@ export async function billingRoutes(app: FastifyInstance) {
       } catch (err: any) {
         if (err.code === "P2002") {
           // Re-fetch because it was created concurrently
-          subscription = await prisma.subscription.findUnique({
+          subscription = await authz.tenantPrisma.subscription.findUnique({
             where: { organizationId }
           });
           if (subscription?.stripeCustomerId) {
@@ -113,12 +112,12 @@ export async function billingRoutes(app: FastifyInstance) {
     // 2. Authorize organization + role
     const { organizationId } = request.params as { organizationId: string };
     const authz = await authorizeOrganizationAccess(organizationId, auth.user.id, "OWNER");
-    if (authz.error) {
+    if (authz.error || !authz.tenantPrisma) {
       return reply.status(authz.status).send({ error: authz.error });
     }
 
     // 3. Look up existing Stripe Customer
-    const subscription = await prisma.subscription.findUnique({
+    const subscription = await authz.tenantPrisma.subscription.findUnique({
       where: { organizationId }
     });
 
@@ -153,7 +152,7 @@ export async function billingRoutes(app: FastifyInstance) {
     const { organizationId } = request.params as { organizationId: string };
     // Require OWNER to view billing usage
     const authz = await authorizeOrganizationAccess(organizationId, auth.user.id, "OWNER");
-    if (authz.error) {
+    if (authz.error || !authz.tenantPrisma) {
       return reply.status(authz.status).send({ error: authz.error });
     }
 
@@ -196,12 +195,12 @@ export async function billingRoutes(app: FastifyInstance) {
     // 2. Authorize organization + role
     const { organizationId } = request.params as { organizationId: string };
     const authz = await authorizeOrganizationAccess(organizationId, auth.user.id, "OWNER");
-    if (authz.error) {
+    if (authz.error || !authz.tenantPrisma) {
       return reply.status(authz.status).send({ error: authz.error });
     }
 
     try {
-      const subscription = await prisma.subscription.findUnique({
+      const subscription = await authz.tenantPrisma.subscription.findUnique({
         where: { organizationId },
         select: {
           status: true,
