@@ -18,11 +18,12 @@ export const ssoRoutes: FastifyPluginAsync = async (app) => {
     }
 
     const state = randomBytes(32).toString("base64url");
+    const nonce = randomBytes(32).toString("base64url");
     const pkceVerifier = randomBytes(32).toString("base64url");
     const pkceChallenge = createHash("sha256").update(pkceVerifier).digest("base64url");
 
-    // Store state and verifier in an HttpOnly cookie to prevent CSRF
-    const ssoState = JSON.stringify({ state, pkceVerifier, provider });
+    // Store state, nonce and verifier in an HttpOnly cookie to prevent CSRF
+    const ssoState = JSON.stringify({ state, nonce, pkceVerifier, provider });
     reply.setCookie("sso_state", ssoState, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
@@ -31,7 +32,7 @@ export const ssoRoutes: FastifyPluginAsync = async (app) => {
       maxAge: 60 * 10, // 10 minutes
     });
 
-    const url = await ssoProvider.getAuthorizationUrl(state, pkceChallenge);
+    const url = await ssoProvider.getAuthorizationUrl(state, nonce, pkceChallenge);
     return reply.redirect(url);
   });
 
@@ -64,7 +65,7 @@ export const ssoRoutes: FastifyPluginAsync = async (app) => {
       return toLogin("sso_failed");
     }
 
-    let parsedState: { state: string; pkceVerifier: string; provider: string };
+    let parsedState: { state: string; nonce: string; pkceVerifier: string; provider: string };
     try {
       parsedState = JSON.parse(ssoStateCookie);
     } catch (err) {
@@ -80,7 +81,7 @@ export const ssoRoutes: FastifyPluginAsync = async (app) => {
 
     try {
       const redirectUri = process.env.GOOGLE_REDIRECT_URI || `http://localhost:4000/auth/sso/${provider}/callback`;
-      const profile = await ssoProvider.exchangeCode(code, redirectUri, parsedState.pkceVerifier);
+      const profile = await ssoProvider.exchangeCode(code, redirectUri, parsedState.nonce, parsedState.pkceVerifier);
 
       // Identity resolution logic (linking, creation)
       const user = await resolveIdentityToUser(profile, provider);

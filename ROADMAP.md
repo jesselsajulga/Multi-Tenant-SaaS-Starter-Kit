@@ -81,7 +81,7 @@ passes and the privilege migration. One accident loses it.
       page; the page shows a message only for known codes (`tests/sso-callback.test.ts`,
       `sso-errors.test.mjs`, browser test in `auth.spec.ts`)
 - [ ] Expired session cleanup job; review 7-day lifetime
-- [ ] OIDC nonce validation
+- [x] OIDC nonce validation (`tests/sso-nonce.test.ts`; confirmed with a real Google sign-in)
 
 ## Phase 3 — Multi-tenancy core
 
