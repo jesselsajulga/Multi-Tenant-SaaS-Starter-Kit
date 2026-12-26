@@ -23,6 +23,7 @@ import { buildApp } from '../src/app';
 import { prisma } from '../src/db';
 import { stripe } from '../src/stripe/client';
 import { createTestUser, createTestOrg } from './test-utils';
+import { adminDb } from './admin-db';
 
 const PERIOD_END = 1_800_000_000;
 
@@ -67,7 +68,7 @@ describe('Stripe webhook', () => {
     customerId = `cus_test_${randomUUID()}`;
     const org = await prisma.organization.create({ data: { name: `Webhook Org ${customerId}` } });
     orgId = org.id;
-    await prisma.subscription.create({ data: { organizationId: orgId, stripeCustomerId: customerId } });
+    await adminDb.subscription.create({ data: { organizationId: orgId, stripeCustomerId: customerId } });
   });
 
   afterEach(async () => {

@@ -6,7 +6,7 @@ clone, configure and deploy, with tenant isolation they can trust.
 **Scope:** a *starter kit*: auth, workspaces, teams, billing, projects and files, done properly.
 Product features (tasks, timelines, links) are optional extras, decided at the end.
 
-Last updated 2026-12-24. Reviewed 2026-12-16 against the code, 54 commits (2026-08-22 → 2026-12-09), 29 migrations,
+Last updated 2026-12-26. Reviewed 2026-12-16 against the code, 54 commits (2026-08-22 → 2026-12-09), 29 migrations,
 49 API routes and 17 web pages. Status: `[x]` done and verified, `[~]` partly done, `[ ]` not started.
 
 ---
@@ -28,7 +28,7 @@ security fixes come before features that build on them; one phase at a time.
 
 **You are here:** Phases 8 and 9 done; Phase 5 emails and Phase 2 email verification, password
 reset and change done (Mailpit locally); Phase 3
-database logins done → next: `Organization` / `User` row policies (Phase 3).
+done → next: pick from the open items below.
 
 ---
 
@@ -94,9 +94,10 @@ passes and the privilege migration. One accident loses it.
       (`tests/atomic-writes.test.ts`)
 - [x] API connects as non-superuser logins: `app_tenant` for workspace data, `app_system` for auth,
       webhooks, deletion and the worker, with only the grants each uses.
-- [ ] Row policies on `Organization` and `User`, so `app_user` cannot list workspace ids or emails
+- [x] `app_user` can no longer read `User` or `Organization` (access removed instead of adding row
+      policies; the invitation list reads senders through `prisma`)
 - [x] Billing routes read and create a workspace's `Subscription` through `tenantPrisma`
-- [ ] Drop `app_system`'s unused INSERT on `Subscription` (with the next migration)
+- [x] Drop `app_system`'s unused INSERT on `Subscription` (same migration)
 - [x] `requeue-storage-cleanup-jobs.ts` requires a matching `--database`, as the claim script does
 
 ## Phase 4 — Team, invitations, notifications

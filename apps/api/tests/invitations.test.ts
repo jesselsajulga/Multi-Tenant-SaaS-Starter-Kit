@@ -71,6 +71,56 @@ describe('Invitations API', () => {
     expect(response.body.error).toBe('Unauthorized');
   });
 
+  describe('GET /organizations/:organizationId/invitations', () => {
+    async function workspace() {
+      const owner = await createTestUser(app, 'inv-list-owner');
+      const id = (await createTestOrg(app, owner.cookies, 'Inv List Org')).organization.id;
+      return { owner, id };
+    }
+    const list = (id: string, cookies: string[]) =>
+      request(app.server).get(`/organizations/${id}/invitations`).set('Cookie', cookies);
+
+    it('shows the sender of every invitation, also after they left the workspace', async () => {
+      const { owner, id } = await workspace();
+      for (const name of ['first', 'second']) {
+        const sent = await request(app.server)
+          .post(`/organizations/${id}/invitations`)
+          .set('Cookie', owner.cookies)
+          .send({ email: `inv-list-${name}@example.com` });
+        expect(sent.status).toBe(201);
+      }
+      const member = await createTestUser(app, 'inv-list-member');
+      await prisma.organizationMember.create({ data: { organizationId: id, userId: member.userId, role: 'MEMBER' } });
+      await adminDb.organizationMember.deleteMany({ where: { organizationId: id, userId: owner.userId } });
+
+      const res = await list(id, member.cookies);
+
+      expect(res.status).toBe(200);
+      expect(res.body.invitations).toHaveLength(2);
+      for (const invitation of res.body.invitations) {
+        expect(invitation.inviter).toEqual({ email: owner.email });
+        expect(invitation).not.toHaveProperty('inviterId');
+      }
+    });
+
+    it('returns an empty list for a workspace without invitations', async () => {
+      const { owner, id } = await workspace();
+      const res = await list(id, owner.cookies);
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ invitations: [] });
+    });
+
+    it('refuses a user from another workspace', async () => {
+      const { owner, id } = await workspace();
+      const outsider = (await workspace()).owner;
+      const res = await list(id, outsider.cookies);
+      const members = await request(app.server).get(`/organizations/${id}/members`).set('Cookie', outsider.cookies);
+      expect(res.status).toBeGreaterThanOrEqual(400);
+      expect(res.status).toBe(members.status);
+      expect(res.text).not.toContain(owner.email);
+    });
+  });
+
   describe('GET /invitations/verify', () => {
     it('should return 400 when token is missing', async () => {
       const res = await request(app.server).get('/invitations/verify');
