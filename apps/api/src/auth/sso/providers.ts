@@ -10,14 +10,15 @@ export interface IdentityProfile {
 export interface SsoProvider {
   /**
    * Returns the URL the client should redirect to, initiating the OAuth/OIDC flow.
-   * Should append state and pkceChallenge to the provider's authorize endpoint.
+   * Should append state, nonce and pkceChallenge to the provider's authorize endpoint.
    */
-  getAuthorizationUrl(state: string, pkceChallenge?: string): Promise<string>;
+  getAuthorizationUrl(state: string, nonce: string, pkceChallenge?: string): Promise<string>;
 
   /**
    * Exchanges the authorization code for an ID Token / Access Token and resolves the IdentityProfile.
+   * Must reject an ID token whose nonce is missing or is not the one given.
    */
-  exchangeCode(code: string, redirectUri: string, pkceVerifier?: string): Promise<IdentityProfile>;
+  exchangeCode(code: string, redirectUri: string, nonce: string, pkceVerifier?: string): Promise<IdentityProfile>;
 }
 
 export class GoogleProvider implements SsoProvider {
@@ -42,7 +43,7 @@ export class GoogleProvider implements SsoProvider {
     });
   }
 
-  async getAuthorizationUrl(state: string, pkceChallenge?: string): Promise<string> {
+  async getAuthorizationUrl(state: string, nonce: string, pkceChallenge?: string): Promise<string> {
     const redirectUri = process.env.GOOGLE_REDIRECT_URI || "http://localhost:4000/auth/sso/google/callback";
     
     // Construct the standard OAuth2 URL
@@ -52,6 +53,7 @@ export class GoogleProvider implements SsoProvider {
     url.searchParams.append("response_type", "code");
     url.searchParams.append("scope", "openid email profile");
     url.searchParams.append("state", state);
+    url.searchParams.append("nonce", nonce);
     
     if (pkceChallenge) {
       url.searchParams.append("code_challenge", pkceChallenge);
@@ -61,7 +63,7 @@ export class GoogleProvider implements SsoProvider {
     return url.toString();
   }
 
-  async exchangeCode(code: string, redirectUri: string, pkceVerifier?: string): Promise<IdentityProfile> {
+  async exchangeCode(code: string, redirectUri: string, nonce: string, pkceVerifier?: string): Promise<IdentityProfile> {
     const redirect = process.env.GOOGLE_REDIRECT_URI || redirectUri;
     
     // 1. Exchange the code at Google's token endpoint
@@ -84,6 +86,11 @@ export class GoogleProvider implements SsoProvider {
     const payload = ticket.getPayload();
     if (!payload) {
       throw new Error("Failed to extract ID token payload");
+    }
+
+    // The library does not compare the nonce. The cookie may lack one, so absent on both sides is refused too.
+    if (!nonce || payload.nonce !== nonce) {
+      throw new Error("ID token nonce mismatch");
     }
 
     // 3. Extract verified identity using the stable `sub` claim

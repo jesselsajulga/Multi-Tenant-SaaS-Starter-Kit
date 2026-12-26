@@ -167,8 +167,8 @@ This pattern addresses an ESM/NodeNext initialization issue fixed in commit `569
 - Session cookies are HttpOnly and use SameSite=Lax.
 - Preserve session validation, expiration, and revocation behavior.
 - Google SSO uses OIDC and PKCE.
-- Preserve state validation, PKCE verification, and redirect validation.
-- Nonce validation is not implemented (see section 12).
+- Preserve state validation, nonce validation, PKCE verification, and redirect validation. The nonce
+  lives in the `sso_state` cookie; an ID token with a missing or different one is refused.
 - `User.emailVerifiedAt` is the only proof that a user owns their address (verification or
   invitation link, password reset or Google). Creating a workspace and sending invitations
   require it. Accepting by emailed link sets it: the link went to that address.
@@ -492,7 +492,6 @@ Frontend permissions are for presentation only. Backend authorization remains au
 
 The following are unresolved and must not be presented as implemented protections:
 
-- Google OIDC nonce validation is not implemented.
 - Request logging is not redacted: `app.ts` uses `logger: true`, so full URLs are logged, including invitation verification tokens and Google SSO callback `code`/`state`. Never log sensitive data and don't assume these values are hidden.
 - No documented storage ownership-recovery procedure exists for database restoration.
 
