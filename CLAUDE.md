@@ -179,6 +179,8 @@ This pattern addresses an ESM/NodeNext initialization issue fixed in commit `569
 - Emailed links live in `EmailToken` (hash only, single use, one per user and purpose; see
   `src/auth/email-tokens.ts`). A password reset deletes every session; a password change deletes
   all but the current one.
+- `sendAccountEmail` sends at most one email per user and purpose every 5 minutes; `EmailToken.createdAt`
+  is the last send. Keep its conditional writes: they stop simultaneous requests from both sending.
 - `POST /auth/forgot-password` must answer the same, without waiting, whether or not the account exists.
 
 Never expose passwords, session tokens, invitation tokens, OAuth codes, state values, or secrets through logs or API responses.

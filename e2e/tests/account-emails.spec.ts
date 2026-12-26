@@ -16,7 +16,11 @@ test("a new user must verify their email before creating a workspace", async ({ 
   await expect(page.getByRole("heading", { name: "Welcome to SaaSKit" })).toBeVisible();
   await expect(page.getByRole("button", { name: /Create (a )?Workspace/ })).toHaveCount(0);
 
-  await page.goto(await emailedLink(request, email, "/verify-email"));
+  const link = await emailedLink(request, email, "/verify-email");
+  await page.getByRole("button", { name: "Resend email" }).click();
+  await expect(page.getByText("We already sent you an email.")).toBeVisible();
+
+  await page.goto(link);
   await page.getByRole("button", { name: "Verify email" }).click();
   await expect(page.getByText("Your email is verified.")).toBeVisible();
   await page.getByRole("button", { name: "Continue" }).click();

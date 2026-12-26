@@ -61,6 +61,9 @@ describe('Account emails', () => {
     return tokenFor(email, 'reset-password', nth);
   }
 
+  const endWait = (userId: string) =>
+    prisma.emailToken.updateMany({ where: { userId }, data: { createdAt: new Date(Date.now() - 5 * 60 * 1000 - 1000) } });
+
   describe('email verification', () => {
     it('sign-up emails a link that verifies the signed-in account, once', async () => {
       const user = await createTestUser(app, 'verify');
@@ -86,6 +89,7 @@ describe('Account emails', () => {
     it('resend replaces the link; an expired link is refused', async () => {
       const user = await createTestUser(app, 'resend');
       const first = await tokenFor(user.email, 'verify-email');
+      await endWait(user.userId);
       const res = await post('/auth/verify-email/resend', undefined, user.cookies);
       expect(res.body.emailSent).toBe(true);
       const second = await tokenFor(user.email, 'verify-email', 2);
@@ -95,10 +99,48 @@ describe('Account emails', () => {
       expect((await post('/auth/verify-email', { token: second }, user.cookies)).status).toBe(400);
     });
 
+    it('a resend within 5 minutes sends nothing and keeps the first link working', async () => {
+      const user = await createTestUser(app, 'resend-wait');
+      const first = await tokenFor(user.email, 'verify-email');
+      await prisma.emailToken.updateMany({ where: { userId: user.userId }, data: { createdAt: new Date(Date.now() - 4 * 60 * 1000) } });
+
+      const res = await post('/auth/verify-email/resend', undefined, user.cookies);
+
+      expect(res.status).toBe(429);
+      expect(res.body).toEqual({ error: 'We already sent you an email. Check your inbox, or try again in a few minutes.' });
+      expect(await tokenFor(user.email, 'verify-email')).toBe(first);
+      expect((await post('/auth/verify-email', { token: first }, user.cookies)).status).toBe(200);
+    });
+
+    it('two simultaneous resends send one email', async () => {
+      const user = await createTestUser(app, 'resend-race');
+      await tokenFor(user.email, 'verify-email');
+      await endWait(user.userId);
+
+      const results = await Promise.all([1, 2].map(() => post('/auth/verify-email/resend', undefined, user.cookies)));
+
+      expect(results.map((res) => res.status).sort()).toEqual([200, 429]);
+      await tokenFor(user.email, 'verify-email', 2);
+    });
+
+    it('a failed send can be retried at once', async () => {
+      const errors = vi.spyOn(app.log, 'error');
+      sent.mockRejectedValueOnce(new Error('connect ECONNREFUSED'));
+      const user = await createTestUser(app, 'resend-retry');
+      await vi.waitFor(() => expect(errors).toHaveBeenCalled());
+      errors.mockRestore();
+
+      const res = await post('/auth/verify-email/resend', undefined, user.cookies);
+
+      expect(res.status).toBe(200);
+      expect(res.body.emailSent).toBe(true);
+    });
+
     it('a mail failure does not fail sign-up, is reported on resend, and logs no link or address', async () => {
       sent.mockRejectedValue(new Error('connect ECONNREFUSED 127.0.0.1:1025'));
       const errors = vi.spyOn(app.log, 'error');
       const user = await createTestUser(app, 'mailfail');
+      await vi.waitFor(() => expect(errors).toHaveBeenCalled());
 
       const res = await post('/auth/verify-email/resend', undefined, user.cookies);
 
@@ -192,6 +234,29 @@ describe('Account emails', () => {
       expect(unknown.body).toEqual(known.body);
       await tokenFor(user.email, 'reset-password');
       expect(sent.mock.calls.some(([message]) => message.to === unknownEmail)).toBe(false);
+    });
+
+    it('a second request within 5 minutes gets the same answer, no email, and keeps the first link', async () => {
+      const user = await createTestUser(app, 'reset-wait');
+      const first = await post('/auth/forgot-password', { email: user.email });
+      const token = await tokenFor(user.email, 'reset-password');
+
+      const second = await post('/auth/forgot-password', { email: user.email });
+
+      expect(second.status).toBe(first.status);
+      expect(second.body).toEqual(first.body);
+      // The send runs after the answer: give a wrong one time to show up.
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(await tokenFor(user.email, 'reset-password')).toBe(token);
+      expect((await post('/auth/reset-password', { token, password: NEW_PASSWORD })).status).toBe(200);
+    });
+
+    it('sends a new link after 5 minutes', async () => {
+      const user = await createTestUser(app, 'reset-again');
+      const first = await resetTokenFor(user.email);
+      await endWait(user.userId);
+
+      expect(await resetTokenFor(user.email, 2)).not.toBe(first);
     });
 
     it('refuses expired links, verification links, and short passwords', async () => {

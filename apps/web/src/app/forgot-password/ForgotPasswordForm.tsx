@@ -51,6 +51,7 @@ export function ForgotPasswordForm() {
       <Button type="submit" disabled={loading} className="w-full">
         {loading ? "Sending..." : "Send reset link"}
       </Button>
+      <p className="text-center text-xs text-zinc-500">You can request a new link every 5 minutes.</p>
     </form>
   );
 }
