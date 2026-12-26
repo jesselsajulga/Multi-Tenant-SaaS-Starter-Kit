@@ -434,11 +434,13 @@ Relevant environment variables include:
 
 Use the current application configuration and validation schemas when adding or changing environment variables. Some variables are accessed at module import time, so preserve correct initialization order.
 
-### PostgreSQL port mismatch
+### PostgreSQL port
 
-The repository's `.env.example` uses PostgreSQL port `5432`, while Docker Compose exposes the database on host port `5433`.
+Docker Compose exposes the database on host port `5433`, not PostgreSQL's default `5432`.
 
-Account for this mismatch when configuring a local host connection. Do not silently assume these ports match.
+### Environment files
+
+Every environment file, examples included, is gitignored. Never commit one.
 
 ### CI
 
