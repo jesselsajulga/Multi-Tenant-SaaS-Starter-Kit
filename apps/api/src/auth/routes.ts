@@ -194,8 +194,13 @@ export async function authRoutes(app: FastifyInstance) {
       return reply.status(409).send({ error: "Your email is already verified" });
     }
 
-    const emailSent = await sendAccountEmail(app, auth.user, "VERIFY_EMAIL");
-    return reply.status(200).send({ emailSent });
+    const outcome = await sendAccountEmail(app, auth.user, "VERIFY_EMAIL");
+    if (outcome === "waiting") {
+      return reply.status(429).send({
+        error: "We already sent you an email. Check your inbox, or try again in a few minutes.",
+      });
+    }
+    return reply.status(200).send({ emailSent: outcome === "sent" });
   });
 
   app.post("/auth/forgot-password", { config: { rateLimit: forgotPasswordRateLimit } }, async (request, reply) => {

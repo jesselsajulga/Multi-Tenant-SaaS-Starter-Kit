@@ -73,8 +73,8 @@ passes and the privilege migration. One accident loses it.
 - [x] Password reset by email (signs out every session) and password change on `/account` (signs out
       the others); same tests
 - [ ] Email the user when their password changes
-- [ ] Cooldown per address on verification and reset emails (limits are per IP; many IPs can still
-      flood one inbox)
+- [x] Cooldown on verification and reset emails: one of each per account every 5 minutes, whatever the
+      IP (`tests/account-emails.test.ts`, browser `account-emails.spec.ts`)
 - [ ] SSO account linking for an existing password account (API throws, no UI flow)
 - [x] Show SSO and auth errors on the login page: every failed Google callback redirects to
       `/login?error=<code>` (cancelled, failed, account exists, email not verified) instead of a JSON

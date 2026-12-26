@@ -8,6 +8,8 @@ import { sendEmail } from "../email/transport";
 import { safeErrorSummary } from "../storage/safe-error";
 
 const HOUR_MS = 60 * 60 * 1000;
+// The web app's reset page states this wait.
+const RESEND_WAIT_MS = 5 * 60 * 1000;
 
 const LINKS = {
   VERIFY_EMAIL: { path: "/verify-email", ttlMs: 24 * HOUR_MS },
@@ -16,29 +18,43 @@ const LINKS = {
 
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
-// Emails a new one-time link, replacing any earlier one of the same purpose. Never throws, so
-// callers may leave it running. Logs never carry the link (it grants access) or the address.
+// Emails a new one-time link, replacing any earlier one of the same purpose. If one was sent in the
+// last 5 minutes it sends nothing ("waiting") and that link keeps working. Never throws, so callers
+// may leave it running. Logs never carry the link (it grants access) or the address.
 export async function sendAccountEmail(
   app: FastifyInstance,
   user: { id: string; email: string },
   purpose: EmailTokenPurpose,
-): Promise<boolean> {
+): Promise<"sent" | "failed" | "waiting"> {
+  const { path, ttlMs } = LINKS[purpose];
+  const token = randomBytes(32).toString("hex");
+  const tokenHash = hashToken(token);
   try {
-    const { path, ttlMs } = LINKS[purpose];
-    const token = randomBytes(32).toString("hex");
-    const data = { tokenHash: hashToken(token), expiresAt: new Date(Date.now() + ttlMs) };
-    await prisma.emailToken.upsert({
-      where: { userId_purpose: { userId: user.id, purpose } },
-      create: { userId: user.id, purpose, ...data },
-      update: data,
+    const now = Date.now();
+    const data = { tokenHash, expiresAt: new Date(now + ttlMs), createdAt: new Date(now) };
+    // Each write is conditional in the database, so of several requests at once only one sends.
+    const replaced = await prisma.emailToken.updateMany({
+      where: { userId: user.id, purpose, createdAt: { lt: new Date(now - RESEND_WAIT_MS) } },
+      data,
     });
+    if (replaced.count === 0) {
+      const created = await prisma.emailToken.createMany({
+        data: [{ userId: user.id, purpose, ...data }],
+        skipDuplicates: true,
+      });
+      if (created.count === 0) return "waiting";
+    }
 
     const frontendUrl = process.env.FRONTEND_URL || "http://localhost:3000";
     await sendEmail({ to: user.email, ...accountEmail(purpose, `${frontendUrl}${path}?token=${token}`) });
-    return true;
+    return "sent";
   } catch (err) {
+    // Nobody got this link: end the wait so the user can retry at once.
+    await prisma.emailToken
+      .updateMany({ where: { tokenHash }, data: { createdAt: new Date(0) } })
+      .catch(() => {});
     app.log.error({ err: safeErrorSummary(err) }, "Account email failed");
-    return false;
+    return "failed";
   }
 }
 
