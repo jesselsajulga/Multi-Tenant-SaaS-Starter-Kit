@@ -182,14 +182,24 @@ export async function invitationRoutes(app: FastifyInstance) {
         status: true,
         expiresAt: true,
         createdAt: true,
-        inviter: {
-          select: { email: true }
-        }
+        inviterId: true
       },
       orderBy: { createdAt: "desc" }
     });
 
-    return reply.status(200).send({ invitations });
+    // app_user cannot read "User"; look up only the people who sent these invitations.
+    const inviters = await prisma.user.findMany({
+      where: { id: { in: [...new Set(invitations.map((invitation) => invitation.inviterId))] } },
+      select: { id: true, email: true }
+    });
+    const emailById = new Map(inviters.map(({ id, email }) => [id, email]));
+
+    return reply.status(200).send({
+      invitations: invitations.map(({ inviterId, ...invitation }) => ({
+        ...invitation,
+        inviter: { email: emailById.get(inviterId) }
+      }))
+    });
   });
 
   // DELETE /organizations/:organizationId/invitations/:id

@@ -20,17 +20,16 @@ const EXPECTED_TABLE_PRIVILEGES: Record<string, string[]> = {
   StorageCleanupJob: ['INSERT'],
   Subscription: ['DELETE', 'INSERT', 'SELECT', 'UPDATE'],
   UsageEvent: ['INSERT', 'SELECT'],
-  // Column grants only (below).
-  Organization: [],
-  User: [],
   // No access.
   EmailToken: [],
   Identity: [],
+  Organization: [],
   OrganizationMember: [],
   OrganizationSsoConnection: [],
   Session: [],
   StripeEvent: [],
   UsageSyncLog: [],
+  User: [],
   _prisma_migrations: [],
 };
 
@@ -53,16 +52,11 @@ const EXPECTED_SYSTEM_PRIVILEGES: Record<string, string[]> = {
   Session: ['DELETE', 'INSERT', 'SELECT'],
   StorageCleanupJob: ['INSERT', 'SELECT', 'UPDATE'],
   StripeEvent: ['INSERT', 'SELECT'],
-  Subscription: ['INSERT', 'SELECT', 'UPDATE'],
+  Subscription: ['SELECT', 'UPDATE'],
   UsageEvent: ['SELECT'],
   UsageSyncLog: ['INSERT', 'SELECT', 'UPDATE'],
   User: ['INSERT', 'SELECT', 'UPDATE'],
   _prisma_migrations: [],
-};
-
-const EXPECTED_COLUMN_SELECT: Record<string, string[]> = {
-  Organization: ['id', 'name'],
-  User: ['email', 'id'],
 };
 
 const PRIVILEGES = ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'];
@@ -117,44 +111,27 @@ describe('database role privileges', () => {
     expect(actual).toEqual(expected);
   });
 
-  it('gives the two logins no column-only grants, which the table check cannot see', async () => {
+  it('gives no role column-only grants, which the table check cannot see', async () => {
     const { rows } = await pool.query(
       `SELECT r.rolname, a.attrelid::regclass::text AS table, a.attname
          FROM pg_attribute a, LATERAL aclexplode(a.attacl) g JOIN pg_roles r ON r.oid = g.grantee
-        WHERE r.rolname IN ('app_tenant', 'app_system')`
+        WHERE r.rolname IN ('app_user', 'app_tenant', 'app_system')`
     );
     expect(rows).toEqual([]);
-  });
-
-  it('grants SELECT on only the joined columns of User and Organization', async () => {
-    const { rows } = await pool.query<{ table: string; column: string }>(
-      `SELECT c.relname AS table, a.attname AS column
-         FROM pg_attribute a
-         JOIN pg_class c ON c.oid = a.attrelid
-         JOIN pg_namespace n ON n.oid = c.relnamespace
-        WHERE n.nspname = 'public' AND c.relname = ANY($1) AND a.attnum > 0 AND NOT a.attisdropped
-          AND has_column_privilege('app_user', c.oid, a.attnum, 'SELECT')
-        ORDER BY 1, 2`,
-      [Object.keys(EXPECTED_COLUMN_SELECT)]
-    );
-
-    const actual: Record<string, string[]> = { Organization: [], User: [] };
-    for (const { table, column } of rows) actual[table].push(column);
-
-    expect(actual).toEqual(EXPECTED_COLUMN_SELECT);
   });
 
   it('cannot TRUNCATE the audit log, which would bypass RLS and its immutability trigger', async () => {
     await expect(asAppUser('TRUNCATE "AuditLog"')).rejects.toMatchObject({ code: '42501' });
   });
 
-  it('cannot read password hashes, but can read the joined user columns', async () => {
-    await expect(asAppUser('SELECT "passwordHash" FROM "User" LIMIT 1')).rejects.toMatchObject({ code: '42501' });
-    await expect(asAppUser('SELECT * FROM "User" LIMIT 1')).rejects.toMatchObject({ code: '42501' });
-    await expect(asAppUser('SELECT "id", "email" FROM "User" LIMIT 1')).resolves.toBeDefined();
-  });
+  it.each(['SELECT "id", "email" FROM "User"', 'SELECT "id", "name" FROM "Organization"'])(
+    'cannot list other people or workspaces: %s',
+    async (sql) => {
+      await expect(asAppUser(sql)).rejects.toMatchObject({ code: '42501' });
+    }
+  );
 
-  it.each(['OrganizationMember', 'Session', 'UsageSyncLog', 'StripeEvent', '_prisma_migrations'])(
+  it.each(['User', 'Organization', 'OrganizationMember', 'Session', 'UsageSyncLog', 'StripeEvent', '_prisma_migrations'])(
     'cannot read %s',
     async (table) => {
       await expect(asAppUser(`SELECT 1 FROM "${table}" LIMIT 1`)).rejects.toMatchObject({ code: '42501' });
@@ -246,14 +223,13 @@ describe('Prisma queries under app_user', () => {
     await app.close();
   });
 
-  it('a join that selects the granted columns works', async () => {
-    const invitations = await getTenantPrisma(orgId).organizationInvitation.findMany({
-      select: { inviter: { select: { email: true } }, organization: { select: { name: true } } },
-    });
-
-    expect(invitations).toHaveLength(1);
-    expect(invitations[0].inviter.email).toMatch(/privilege-owner/);
-    expect(invitations[0].organization.name).toMatch(/Privilege Org/);
+  it.each([
+    ['User', { inviter: { select: { email: true } } }],
+    ['Organization', { organization: { select: { name: true } } }],
+  ])('a join to %s is refused', async (_table, select) => {
+    await expect(getTenantPrisma(orgId).organizationInvitation.findMany({ select })).rejects.toThrow(
+      /permission denied/i
+    );
   });
 
   it('a join that would return every User column, password hash included, is refused', async () => {

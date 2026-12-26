@@ -274,7 +274,7 @@ Whenever introducing a new tenant-owned table:
 
 Prisma schema declarations do not automatically create the required RLS policies.
 
-`app_user` privileges are least-privilege and owned by migrations (`*_least_privilege_app_user`): table grants only where used, column-only `SELECT` on `User(id, email)` and `Organization(id, name)`, never `TRUNCATE`/`REFERENCES`/`TRIGGER`, and no access to `OrganizationMember`, `Session`, `EmailToken`, `UsageSyncLog`, `StripeEvent`, `Identity` or `_prisma_migrations`. `app_system`'s grants follow the same rule (`*_limited_database_logins`). `db:setup` only creates the roles and passwords; never `GRANT ALL ON ALL TABLES`. A new table needs its grants in its migration and an entry for each role in `tests/db-privileges.test.ts`, which fails on any table it does not list.
+`app_user` privileges are least-privilege and owned by migrations (`*_least_privilege_app_user`): table grants only where used, no column-only grants, never `TRUNCATE`/`REFERENCES`/`TRIGGER`, and no access to `User`, `Organization`, `OrganizationMember`, `Session`, `EmailToken`, `UsageSyncLog`, `StripeEvent`, `Identity` or `_prisma_migrations`. A tenant query that joins `User` or `Organization` is refused: after authorization, read only the names or emails needed through `prisma` (as the invitation list does). `app_system`'s grants follow the same rule (`*_limited_database_logins`). `db:setup` only creates the roles and passwords; never `GRANT ALL ON ALL TABLES`. A new table needs its grants in its migration and an entry for each role in `tests/db-privileges.test.ts`, which fails on any table it does not list.
 
 ## 6. Database and Audit Logging
 
