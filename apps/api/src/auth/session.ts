@@ -1,6 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
+import type { FastifyInstance } from "fastify";
 import { prisma } from "../db";
 import type { Prisma } from "../generated/prisma/client";
+import { safeErrorSummary } from "../storage/safe-error";
 
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
 
@@ -57,7 +59,8 @@ export async function validateSessionToken(token: string) {
   }
 
   if (Date.now() >= session.expiresAt.getTime()) {
-    await prisma.session.delete({
+    // deleteMany: another request may have deleted it already.
+    await prisma.session.deleteMany({
       where: { id: session.id },
     });
     return null;
@@ -65,6 +68,15 @@ export async function validateSessionToken(token: string) {
 
   const { user, ...sessionData } = session;
   return { session: sessionData, user };
+}
+
+// Run after a sign-in has been saved, without waiting: a failed cleanup must not fail the sign-in.
+export async function deleteExpiredSessions(app: FastifyInstance) {
+  try {
+    await prisma.session.deleteMany({ where: { expiresAt: { lte: new Date() } } });
+  } catch (err) {
+    app.log.error({ err: safeErrorSummary(err) }, "Expired session cleanup failed");
+  }
 }
 
 export async function invalidateSessionToken(token: string) {

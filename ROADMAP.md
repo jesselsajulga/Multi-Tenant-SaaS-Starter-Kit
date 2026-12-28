@@ -81,7 +81,9 @@ passes and the privilege migration. One accident loses it.
       `/login?error=<code>` (cancelled, failed, account exists, email not verified) instead of a JSON
       page; the page shows a message only for known codes (`tests/sso-callback.test.ts`,
       `sso-errors.test.mjs`, browser test in `auth.spec.ts`)
-- [ ] Expired session cleanup job; review 7-day lifetime
+- [x] Expired session cleanup: every sign-in (password or Google) deletes all expired sessions, no job
+      needed; simultaneous requests with one expired session get 401, not 500; lifetime reviewed, kept at
+      a fixed 7 days (`tests/auth.test.ts`, `tests/sso-nonce.test.ts`)
 - [x] OIDC nonce validation (`tests/sso-nonce.test.ts`; confirmed with a real Google sign-in)
 
 ## Phase 3 — Multi-tenancy core

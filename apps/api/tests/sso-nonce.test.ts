@@ -73,6 +73,19 @@ describe('Google sign-in nonce', () => {
     });
   });
 
+  it('deletes expired sessions once signed in', async () => {
+    const { id: userId } = await prisma.user.create({ data: { email: `expired-${randomUUID()}@example.com` } });
+    const { id } = await prisma.session.create({
+      data: { userId, tokenHash: randomUUID(), expiresAt: new Date(Date.now() - 1000) },
+    });
+    const { cookie } = await startSignIn();
+
+    expect((await finishSignIn(cookie, cookie.nonce)).hasSession).toBe(true);
+    await vi.waitFor(async () => {
+      expect(await prisma.session.count({ where: { id } })).toBe(0);
+    });
+  });
+
   it.each([
     ['is different', true, 'another-nonce'],
     ['is missing from the token', true, undefined],

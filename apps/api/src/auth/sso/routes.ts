@@ -2,7 +2,7 @@ import type { FastifyPluginAsync } from "fastify";
 import { randomBytes, createHash } from "node:crypto";
 import { getSsoProvider } from "./providers";
 import { resolveIdentityToUser } from "./sso";
-import { createSession } from "../session";
+import { createSession, deleteExpiredSessions } from "../session";
 import { setSessionCookie } from "../cookie";
 import { safeErrorSummary } from "../../storage/safe-error";
 
@@ -88,6 +88,7 @@ export const ssoRoutes: FastifyPluginAsync = async (app) => {
 
       // Issue standard local session, just like password login
       const { token } = await createSession(user.id);
+      void deleteExpiredSessions(app);
       setSessionCookie(reply, token);
 
       // Redirect back to the frontend application
