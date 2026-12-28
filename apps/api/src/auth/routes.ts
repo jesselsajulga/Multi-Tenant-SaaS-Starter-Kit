@@ -9,7 +9,7 @@ import {
   resetPasswordSchema,
   changePasswordSchema,
 } from "./schema";
-import { createSession, invalidateSessionToken } from "./session";
+import { createSession, deleteExpiredSessions, invalidateSessionToken } from "./session";
 import { setSessionCookie, clearSessionCookie, SESSION_COOKIE_NAME } from "./cookie";
 import { authenticateRequest } from "./authenticate";
 import { prisma } from "../db";
@@ -126,6 +126,7 @@ export async function authRoutes(app: FastifyInstance) {
       });
     }
 
+    void deleteExpiredSessions(app);
     setSessionCookie(reply, created.token);
 
     return reply.status(200).send({

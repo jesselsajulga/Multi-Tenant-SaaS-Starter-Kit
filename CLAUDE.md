@@ -165,7 +165,9 @@ This pattern addresses an ESM/NodeNext initialization issue fixed in commit `569
 - Passwords use Argon2 hashing.
 - Sessions use opaque tokens stored as hashes in the database.
 - Session cookies are HttpOnly and use SameSite=Lax.
-- Preserve session validation, expiration, and revocation behavior.
+- Preserve session validation, expiration, and revocation behavior. Sessions last a fixed 7 days, never
+  extended by activity. Each sign-in deletes all expired ones (`deleteExpiredSessions`), after its own
+  session is saved and without waiting.
 - Google SSO uses OIDC and PKCE.
 - Preserve state validation, nonce validation, PKCE verification, and redirect validation. The nonce
   lives in the `sso_state` cookie; an ID token with a missing or different one is refused.

@@ -1,7 +1,10 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import request from 'supertest';
 import { buildApp } from '../src/app';
 import { FastifyInstance } from 'fastify';
+import { createHash, randomUUID } from 'node:crypto';
+import { prisma } from '../src/db';
+import { SESSION_COOKIE_NAME } from '../src/auth/cookie';
 
 describe('Authentication API', () => {
   let app: FastifyInstance;
@@ -94,6 +97,49 @@ describe('Authentication API', () => {
       const response = await request(app.server).get('/auth/me');
       
       expect(response.status).toBe(401);
+    });
+  });
+
+  describe('Expired sessions', () => {
+    const newSession = async (msFromNow: number) => {
+      const { id: userId } = await prisma.user.create({ data: { email: `expired-${randomUUID()}@example.com` } });
+      const token = randomUUID();
+      const { id } = await prisma.session.create({
+        data: {
+          userId,
+          tokenHash: createHash('sha256').update(token).digest('hex'),
+          expiresAt: new Date(Date.now() + msFromNow),
+        },
+      });
+      return { id, token };
+    };
+
+    it("a sign-in deletes everyone's expired sessions and keeps active ones", async () => {
+      const expired = await newSession(-1000);
+      const active = await newSession(60_000);
+
+      const response = await request(app.server)
+        .post('/auth/login')
+        .send({ email: testEmail, password: testPassword });
+      expect(response.status).toBe(200);
+
+      await vi.waitFor(async () => {
+        expect(await prisma.session.count({ where: { id: expired.id } })).toBe(0);
+      });
+      expect(await prisma.session.count({ where: { id: active.id } })).toBe(1);
+    });
+
+    it('simultaneous requests with one expired session all get 401', async () => {
+      const { id, token } = await newSession(-1000);
+
+      const responses = await Promise.all(
+        Array.from({ length: 10 }, () =>
+          app.inject({ method: 'GET', url: '/auth/me', cookies: { [SESSION_COOKIE_NAME]: token } }),
+        ),
+      );
+
+      expect(responses.map(({ statusCode }) => statusCode)).toEqual(Array(10).fill(401));
+      expect(await prisma.session.count({ where: { id } })).toBe(0);
     });
   });
 });
