@@ -7,20 +7,26 @@ const COPY = {
     subject: "Verify your email address",
     intro: "Confirm that this is your email address. You'll need to be signed in to your account.",
     action: "Verify email",
-    expiry: "This link expires in 24 hours. If you didn't create an account, don't open it: you can ignore this email.",
+    note: "This link expires in 24 hours. If you didn't create an account, don't open it: you can ignore this email.",
   },
   RESET_PASSWORD: {
     subject: "Reset your password",
     intro: "Someone asked to reset the password for your account.",
     action: "Choose a new password",
-    expiry: "This link expires in 1 hour and works once. If it wasn't you, ignore this email: your password stays the same.",
+    note: "This link expires in 1 hour and works once. If it wasn't you, ignore this email: your password stays the same.",
   },
-} satisfies Record<EmailTokenPurpose, object>;
+  PASSWORD_CHANGED: {
+    subject: "Your password was changed",
+    intro: "The password for your account was just changed. If it wasn't you, reset it now.",
+    action: "Reset password",
+    note: "If it was you, there's nothing to do.",
+  },
+} satisfies Record<EmailTokenPurpose | "PASSWORD_CHANGED", object>;
 
-export function accountEmail(purpose: EmailTokenPurpose, url: string): { subject: string; text: string; html: string } {
-  const { subject, intro, action, expiry } = COPY[purpose];
+export function accountEmail(kind: keyof typeof COPY, url: string): { subject: string; text: string; html: string } {
+  const { subject, intro, action, note } = COPY[kind];
 
-  const text = [intro, "", `${action}: ${url}`, "", expiry].join("\n");
+  const text = [intro, "", `${action}: ${url}`, "", note].join("\n");
 
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -33,7 +39,7 @@ export function accountEmail(purpose: EmailTokenPurpose, url: string): { subject
       </a>
     </p>
     <p style="font-size: 14px; color: #52525b;">Or open this link: ${escapeHtml(url)}</p>
-    <p style="font-size: 14px; color: #52525b;">${escapeHtml(expiry)}</p>
+    <p style="font-size: 14px; color: #52525b;">${escapeHtml(note)}</p>
   </body>
 </html>`;
 

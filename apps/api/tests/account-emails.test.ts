@@ -334,4 +334,58 @@ describe('Account emails', () => {
       expect((await change(user.password, NEW_PASSWORD)).status).toBe(400);
     });
   });
+
+  describe('password changed notice', () => {
+    const notices = (to: string) =>
+      sent.mock.calls.map(([message]) => message).filter((m) => m.to === to && m.subject === 'Your password was changed');
+    const change = (user: { password: string; cookies: string[] }, currentPassword = user.password) =>
+      post('/auth/change-password', { currentPassword, newPassword: NEW_PASSWORD }, user.cookies);
+
+    it('is sent after a change, and links to the reset request page without a token', async () => {
+      const user = await createTestUser(app, 'notice-change');
+
+      expect((await change(user)).status).toBe(200);
+
+      await vi.waitFor(() => expect(notices(user.email)).toHaveLength(1));
+      const [notice] = notices(user.email);
+      expect(notice!.text).toContain('/forgot-password');
+      expect(notice!.text + notice!.html).not.toContain('token=');
+    });
+
+    it('is sent once after a reset, even when the link is used twice at once', async () => {
+      const user = await createTestUser(app, 'notice-reset');
+      const token = await resetTokenFor(user.email);
+
+      await Promise.all([1, 2].map(() => post('/auth/reset-password', { token, password: NEW_PASSWORD })));
+
+      await vi.waitFor(() => expect(notices(user.email)).toHaveLength(1));
+      // It is sent after the answer: give a wrong second one time to show up.
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(notices(user.email)).toHaveLength(1);
+    });
+
+    it('is not sent when the password stays the same', async () => {
+      const user = await createTestUser(app, 'notice-refused');
+
+      expect((await change(user, 'wrong-password')).status).toBe(400);
+      expect((await post('/auth/reset-password', { token: 'a'.repeat(64), password: NEW_PASSWORD })).status).toBe(400);
+
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(notices(user.email)).toHaveLength(0);
+    });
+
+    it('a mail failure keeps the new password and logs no address', async () => {
+      const user = await createTestUser(app, 'notice-mailfail');
+      await tokenFor(user.email, 'verify-email');
+      sent.mockRejectedValue(new Error(`550 rejected ${user.email}`));
+      const errors = vi.spyOn(app.log, 'error');
+
+      expect((await change(user)).status).toBe(200);
+
+      await vi.waitFor(() => expect(errors).toHaveBeenCalled());
+      expect(JSON.stringify(errors.mock.calls)).not.toContain(user.email);
+      errors.mockRestore();
+      expect((await login(user.email, NEW_PASSWORD)).status).toBe(200);
+    });
+  });
 });
