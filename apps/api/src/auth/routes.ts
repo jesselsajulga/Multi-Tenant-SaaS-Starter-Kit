@@ -14,7 +14,7 @@ import { setSessionCookie, clearSessionCookie, SESSION_COOKIE_NAME } from "./coo
 import { authenticateRequest } from "./authenticate";
 import { prisma } from "../db";
 import { safeErrorSummary } from "../storage/safe-error";
-import { sendAccountEmail, findEmailToken, consumeEmailToken, markEmailVerified } from "./email-tokens";
+import { sendAccountEmail, sendPasswordChangedEmail, findEmailToken, consumeEmailToken, markEmailVerified } from "./email-tokens";
 import {
   loginRateLimit,
   registerRateLimit,
@@ -245,6 +245,7 @@ export async function authRoutes(app: FastifyInstance) {
       return true;
     });
 
+    if (reset) void sendPasswordChangedEmail(app, user.email);
     return reset
       ? reply.status(200).send({ message: "Password updated" })
       : reply.status(400).send(INVALID_LINK);
@@ -284,6 +285,7 @@ export async function authRoutes(app: FastifyInstance) {
       return true;
     });
 
+    if (changed) void sendPasswordChangedEmail(app, auth.user.email);
     return changed
       ? reply.status(200).send({ message: "Password changed" })
       : reply.status(400).send({ error: "Current password is incorrect" });

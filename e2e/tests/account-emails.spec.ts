@@ -1,6 +1,6 @@
 import { test, expect, type APIRequestContext } from "@playwright/test";
 import { newUser, createWorkspace, signIn } from "./helpers";
-import { emailedLinks } from "./mailpit";
+import { emailedLinks, emailSubjects } from "./mailpit";
 
 const NEW_PASSWORD = "e2e-new-password-456";
 
@@ -71,7 +71,7 @@ test("a forgotten password is reset by email, and the old session and password s
   await signIn(page, email, NEW_PASSWORD);
 });
 
-test("changing the password keeps this device signed in and signs out the others", async ({ browser }) => {
+test("changing the password keeps this device signed in and signs out the others", async ({ browser, request }) => {
   const { page, email, password } = await newUser(browser, "change");
   const otherDevice = await (await browser.newContext()).newPage();
   await signIn(otherDevice, email, password);
@@ -82,6 +82,7 @@ test("changing the password keeps this device signed in and signs out the others
   await page.getByLabel("New password").fill(NEW_PASSWORD);
   await page.getByRole("button", { name: "Change password" }).click();
   await expect(page.getByText("Password changed.")).toBeVisible();
+  await expect.poll(() => emailSubjects(request, email)).toContain("Your password was changed");
 
   await page.reload();
   await expect(page.getByRole("heading", { name: "Account settings" })).toBeVisible();

@@ -6,7 +6,7 @@ clone, configure and deploy, with tenant isolation they can trust.
 **Scope:** a *starter kit*: auth, workspaces, teams, billing, projects and files, done properly.
 Product features (tasks, timelines, links) are optional extras, decided at the end.
 
-Last updated 2026-12-26. Reviewed 2026-12-16 against the code, 54 commits (2026-08-22 → 2026-12-09), 29 migrations,
+Last updated 2026-12-28. Reviewed 2026-12-16 against the code, 54 commits (2026-08-22 → 2026-12-09), 29 migrations,
 49 API routes and 17 web pages. Status: `[x]` done and verified, `[~]` partly done, `[ ]` not started.
 
 ---
@@ -72,7 +72,8 @@ passes and the privilege migration. One accident loses it.
       (`tests/account-emails.test.ts`, browser `account-emails.spec.ts`)
 - [x] Password reset by email (signs out every session) and password change on `/account` (signs out
       the others); same tests
-- [ ] Email the user when their password changes
+- [x] Email the user when their password changes or is reset: no token, no cooldown, sent after saving
+      (`tests/account-emails.test.ts`, browser `account-emails.spec.ts`)
 - [x] Cooldown on verification and reset emails: one of each per account every 5 minutes, whatever the
       IP (`tests/account-emails.test.ts`, browser `account-emails.spec.ts`)
 - [ ] SSO account linking for an existing password account (API throws, no UI flow)

@@ -16,6 +16,8 @@ const LINKS = {
   RESET_PASSWORD: { path: "/reset-password", ttlMs: HOUR_MS },
 } satisfies Record<EmailTokenPurpose, object>;
 
+const frontendUrl = () => process.env.FRONTEND_URL || "http://localhost:3000";
+
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
 // Emails a new one-time link, replacing any earlier one of the same purpose. If one was sent in the
@@ -45,8 +47,7 @@ export async function sendAccountEmail(
       if (created.count === 0) return "waiting";
     }
 
-    const frontendUrl = process.env.FRONTEND_URL || "http://localhost:3000";
-    await sendEmail({ to: user.email, ...accountEmail(purpose, `${frontendUrl}${path}?token=${token}`) });
+    await sendEmail({ to: user.email, ...accountEmail(purpose, `${frontendUrl()}${path}?token=${token}`) });
     return "sent";
   } catch (err) {
     // Nobody got this link: end the wait so the user can retry at once.
@@ -55,6 +56,15 @@ export async function sendAccountEmail(
       .catch(() => {});
     app.log.error({ err: safeErrorSummary(err) }, "Account email failed");
     return "failed";
+  }
+}
+
+// Tells the owner, in case it wasn't them. No cooldown: every change must be reported. Never throws.
+export async function sendPasswordChangedEmail(app: FastifyInstance, to: string): Promise<void> {
+  try {
+    await sendEmail({ to, ...accountEmail("PASSWORD_CHANGED", `${frontendUrl()}/forgot-password`) });
+  } catch (err) {
+    app.log.error({ err: safeErrorSummary(err) }, "Password changed email failed");
   }
 }
 

@@ -181,6 +181,8 @@ This pattern addresses an ESM/NodeNext initialization issue fixed in commit `569
   all but the current one.
 - `sendAccountEmail` sends at most one email per user and purpose every 5 minutes; `EmailToken.createdAt`
   is the last send. Keep its conditional writes: they stop simultaneous requests from both sending.
+- Every password change or reset emails the owner a notice (`sendPasswordChangedEmail`) after it is
+  saved. It has no cooldown and carries no token; a send failure keeps the new password.
 - `POST /auth/forgot-password` must answer the same, without waiting, whether or not the account exists.
 
 Never expose passwords, session tokens, invitation tokens, OAuth codes, state values, or secrets through logs or API responses.
