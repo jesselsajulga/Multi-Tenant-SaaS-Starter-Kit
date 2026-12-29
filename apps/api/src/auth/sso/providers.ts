@@ -11,8 +11,9 @@ export interface SsoProvider {
   /**
    * Returns the URL the client should redirect to, initiating the OAuth/OIDC flow.
    * Should append state, nonce and pkceChallenge to the provider's authorize endpoint.
+   * chooseAccount makes the provider ask which account to use, even if only one is signed in.
    */
-  getAuthorizationUrl(state: string, nonce: string, pkceChallenge?: string): Promise<string>;
+  getAuthorizationUrl(state: string, nonce: string, pkceChallenge?: string, chooseAccount?: boolean): Promise<string>;
 
   /**
    * Exchanges the authorization code for an ID Token / Access Token and resolves the IdentityProfile.
@@ -43,7 +44,7 @@ export class GoogleProvider implements SsoProvider {
     });
   }
 
-  async getAuthorizationUrl(state: string, nonce: string, pkceChallenge?: string): Promise<string> {
+  async getAuthorizationUrl(state: string, nonce: string, pkceChallenge?: string, chooseAccount?: boolean): Promise<string> {
     const redirectUri = process.env.GOOGLE_REDIRECT_URI || "http://localhost:4000/auth/sso/google/callback";
     
     // Construct the standard OAuth2 URL
@@ -58,6 +59,9 @@ export class GoogleProvider implements SsoProvider {
     if (pkceChallenge) {
       url.searchParams.append("code_challenge", pkceChallenge);
       url.searchParams.append("code_challenge_method", "S256");
+    }
+    if (chooseAccount) {
+      url.searchParams.append("prompt", "select_account");
     }
 
     return url.toString();

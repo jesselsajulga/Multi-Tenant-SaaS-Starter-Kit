@@ -46,3 +46,16 @@ export async function markEmailVerified(email: string): Promise<void> {
   );
   if (result.rowCount !== 1) throw new Error(`no user ${email}`);
 }
+
+// Google cannot be contacted in tests: the state a successful connection leaves behind.
+export async function connectGoogle(email: string): Promise<void> {
+  const result = await withTestDatabase((client) =>
+    client.query(
+      `INSERT INTO "Identity" (id, "userId", provider, issuer, subject, "updatedAt")
+       SELECT gen_random_uuid()::text, id, 'google', 'https://accounts.google.com', gen_random_uuid()::text, now()
+       FROM "User" WHERE email = $1`,
+      [email]
+    )
+  );
+  if (result.rowCount !== 1) throw new Error(`no user ${email}`);
+}

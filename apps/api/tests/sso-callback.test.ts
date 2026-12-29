@@ -49,6 +49,12 @@ describe('SSO callback failures redirect to the login page', () => {
     expect(res.headers.location).toBe(login('sso_failed'));
   });
 
+  it.each(['not-json', 'null'])('state cookie is malformed: %s', async (value) => {
+    const res = await callback('?code=c&state=s', `sso_state=${value}`);
+    expect(res.statusCode).toBe(302);
+    expect(res.headers.location).toBe(login('sso_failed'));
+  });
+
   it('unknown provider', async () => {
     const res = await app.inject({ method: 'GET', url: '/auth/sso/nope/callback?code=c&state=s' });
     expect(res.statusCode).toBe(302);

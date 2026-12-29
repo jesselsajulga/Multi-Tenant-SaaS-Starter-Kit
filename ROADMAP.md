@@ -6,7 +6,7 @@ clone, configure and deploy, with tenant isolation they can trust.
 **Scope:** a *starter kit*: auth, workspaces, teams, billing, projects and files, done properly.
 Product features (tasks, timelines, links) are optional extras, decided at the end.
 
-Last updated 2026-12-28. Reviewed 2026-12-16 against the code, 54 commits (2026-08-22 → 2026-12-09), 29 migrations,
+Last updated 2026-12-29. Reviewed 2026-12-16 against the code, 54 commits (2026-08-22 → 2026-12-09), 29 migrations,
 49 API routes and 17 web pages. Status: `[x]` done and verified, `[~]` partly done, `[ ]` not started.
 
 ---
@@ -26,9 +26,7 @@ Last updated 2026-12-28. Reviewed 2026-12-16 against the code, 54 commits (2026-
 **Rules of the road:** tests never run against the dev database unguarded (see CLAUDE.md);
 security fixes come before features that build on them; one phase at a time.
 
-**You are here:** Phases 8 and 9 done; Phase 5 emails and Phase 2 email verification, password
-reset and change done (Mailpit locally); Phase 3
-done → next: pick from the open items below.
+**You are here:** Phases 2, 3, 8 and 9 done; Phase 5 emails done (Mailpit locally) → next: pick from the open items below.
 
 ---
 
@@ -76,7 +74,9 @@ passes and the privilege migration. One accident loses it.
       (`tests/account-emails.test.ts`, browser `account-emails.spec.ts`)
 - [x] Cooldown on verification and reset emails: one of each per account every 5 minutes, whatever the
       IP (`tests/account-emails.test.ts`, browser `account-emails.spec.ts`)
-- [ ] SSO account linking for an existing password account (API throws, no UI flow)
+- [x] SSO account linking: a password user connects Google from `/account` with their password; same,
+      verified address only (`tests/sso-linking.test.ts`, browser `account-emails.spec.ts`;
+      confirmed with a real Google account). Disconnecting is not offered
 - [x] Show SSO and auth errors on the login page: every failed Google callback redirects to
       `/login?error=<code>` (cancelled, failed, account exists, email not verified) instead of a JSON
       page; the page shows a message only for known codes (`tests/sso-callback.test.ts`,
