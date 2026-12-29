@@ -58,6 +58,12 @@ function formatActionHuman(log: AuditLog): string {
       return `${actor} removed a member from the workspace`;
     case "ORGANIZATION_UPDATED":
       return `${actor} updated organization settings`;
+    case "FEATURE_FLAG_CREATED":
+      return `${actor} created feature flag "${log.metadata?.key}"`;
+    case "FEATURE_FLAG_UPDATED":
+      return `${actor} turned feature flag "${log.metadata?.key}" ${log.metadata?.enabled ? "on" : "off"}`;
+    case "FEATURE_FLAG_DELETED":
+      return `${actor} deleted feature flag "${log.metadata?.key}"`;
     case "BILLING_SUBSCRIPTION_UPDATED":
       return `Subscription plan updated`;
     case "FILE_UPLOAD_EXPIRED":

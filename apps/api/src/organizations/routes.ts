@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { prisma } from "../db";
 import { authenticateRequest } from "../auth/authenticate";
 import { authorizeOrganizationAccess } from "../auth/authorize";
+import { createAuditLog } from "../audit/logger";
 import { createOrganizationSchema, updateOrganizationSchema } from "./schema";
 import { storageBucket } from "../storage/client";
 import { lockForOrganizationDeletion, uploadWindowClosesAt } from "../storage/lifecycle";
@@ -137,11 +138,26 @@ export async function organizationRoutes(app: FastifyInstance) {
       return reply.status(400).send({ error: "Invalid organization data" });
     }
 
-    const updatedOrg = await prisma.organization.update({
-      where: { id },
-      data: {
-        name: result.data.name,
-      },
+    const updatedOrg = await prisma.$transaction(async (tx) => {
+      const previous = await tx.organization.findUniqueOrThrow({ where: { id }, select: { name: true } });
+      const org = await tx.organization.update({
+        where: { id },
+        data: {
+          name: result.data.name,
+        },
+      });
+
+      await createAuditLog(tx, {
+        organizationId: id,
+        actorId: auth.user.id,
+        actorSnapshot: { email: auth.user.email },
+        action: "ORGANIZATION_UPDATED",
+        resourceType: "Organization",
+        resourceId: id,
+        metadata: { name: org.name, previousName: previous.name },
+      });
+
+      return org;
     });
 
     return reply.status(200).send({ organization: updatedOrg });

@@ -1,6 +1,7 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import { authenticateRequest } from "../auth/authenticate";
 import { authorizeOrganizationAccess } from "../auth/authorize";
+import { createAuditLog } from "../audit/logger";
 import { 
   createFeatureFlagSchema, 
   updateFeatureFlagSchema, 
@@ -21,12 +22,24 @@ export async function featureFlagsRoutes(app: FastifyInstance) {
     if (access.error || !access.tenantPrisma) return reply.status(access.status || 400).send({ error: access.error, code: access.code });
 
     try {
-      const flag = await access.tenantPrisma.featureFlag.create({
-        data: {
+      const flag = await access.tenantPrisma.$transaction(async (tx) => {
+        const saved = await tx.featureFlag.create({
+          data: {
+            organizationId,
+            key: data.key,
+            enabled: data.enabled,
+          },
+        });
+        await createAuditLog(tx, {
           organizationId,
-          key: data.key,
-          enabled: data.enabled,
-        },
+          actorId: auth.user.id,
+          actorSnapshot: { email: auth.user.email },
+          action: "FEATURE_FLAG_CREATED",
+          resourceType: "FeatureFlag",
+          resourceId: saved.id,
+          metadata: { key: saved.key, enabled: saved.enabled },
+        });
+        return saved;
       });
       return reply.status(201).send(flag);
     } catch (error: any) {
@@ -64,9 +77,21 @@ export async function featureFlagsRoutes(app: FastifyInstance) {
     if (access.error || !access.tenantPrisma) return reply.status(access.status || 400).send({ error: access.error });
 
     try {
-      const flag = await access.tenantPrisma.featureFlag.update({
-        where: { id: flagId },
-        data: { enabled: data.enabled },
+      const flag = await access.tenantPrisma.$transaction(async (tx) => {
+        const saved = await tx.featureFlag.update({
+          where: { id: flagId },
+          data: { enabled: data.enabled },
+        });
+        await createAuditLog(tx, {
+          organizationId,
+          actorId: auth.user.id,
+          actorSnapshot: { email: auth.user.email },
+          action: "FEATURE_FLAG_UPDATED",
+          resourceType: "FeatureFlag",
+          resourceId: saved.id,
+          metadata: { key: saved.key, enabled: saved.enabled },
+        });
+        return saved;
       });
       return reply.status(200).send(flag);
     } catch (error: any) {
@@ -88,8 +113,19 @@ export async function featureFlagsRoutes(app: FastifyInstance) {
     if (access.error || !access.tenantPrisma) return reply.status(access.status || 400).send({ error: access.error });
 
     try {
-      await access.tenantPrisma.featureFlag.delete({
-        where: { id: flagId },
+      await access.tenantPrisma.$transaction(async (tx) => {
+        const saved = await tx.featureFlag.delete({
+          where: { id: flagId },
+        });
+        await createAuditLog(tx, {
+          organizationId,
+          actorId: auth.user.id,
+          actorSnapshot: { email: auth.user.email },
+          action: "FEATURE_FLAG_DELETED",
+          resourceType: "FeatureFlag",
+          resourceId: saved.id,
+          metadata: { key: saved.key, enabled: saved.enabled },
+        });
       });
       return reply.status(200).send({ success: true });
     } catch (error: any) {
