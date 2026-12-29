@@ -141,7 +141,8 @@ passes and the privilege migration. One accident loses it.
 
 ## Phase 6 — Audit, flags, billing
 
-- [ ] Renaming a workspace and changing feature flags write no audit entry
+- [x] Renaming a workspace and creating, changing or deleting a feature flag write an audit entry,
+      saved together with the change
 - [x] Append-only audit log (trigger-protected), owner audit page
 - [x] Per-organization feature flags with admin page
 - [x] Stripe checkout and portal; webhook signed, idempotent, order-safe at pinned API version

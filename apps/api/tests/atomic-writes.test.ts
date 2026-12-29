@@ -33,7 +33,7 @@ describe('Workspace writes are atomic with their audit entry', () => {
   let projectId: string;
   let folderId: string;
 
-  const send = (method: 'post' | 'put' | 'delete', url: string, body?: object) =>
+  const send = (method: 'post' | 'put' | 'patch' | 'delete', url: string, body?: object) =>
     request(app.server)[method](url).set('Cookie', owner.cookies).set('x-organization-id', orgId).send(body);
 
   async function sendWithFailingAudit(...args: Parameters<typeof send>) {
@@ -98,6 +98,52 @@ describe('Workspace writes are atomic with their audit entry', () => {
     await sendWithFailingAudit('delete', `/organizations/${orgId}/invitations/${id}`);
     expect((await adminDb.organizationInvitation.findUniqueOrThrow({ where: { id } })).status).toBe('PENDING');
     expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  it('renaming a workspace', async () => {
+    const { id, name } = (await createTestOrg(app, owner.cookies, 'Kept workspace')).organization;
+    await sendWithFailingAudit('patch', `/organizations/${id}`, { name: 'Renamed' });
+    expect((await adminDb.organization.findUniqueOrThrow({ where: { id } })).name).toBe(name);
+
+    expect((await send('patch', `/organizations/${id}`, { name: 'Renamed' })).status).toBe(200);
+    const logs = await adminDb.auditLog.findMany({ where: { organizationId: id } });
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toMatchObject({
+      action: 'ORGANIZATION_UPDATED',
+      actorId: owner.userId,
+      resourceType: 'Organization',
+      resourceId: id,
+      metadata: { name: 'Renamed', previousName: name, actorSnapshot: { email: owner.email } },
+    });
+  });
+
+  it('creating, changing and deleting a feature flag', async () => {
+    const flags = `/organizations/${orgId}/feature-flags`;
+    await sendWithFailingAudit('post', flags, { key: 'lost', enabled: true });
+    expect(await adminDb.featureFlag.count({ where: { organizationId: orgId } })).toBe(0);
+
+    const id = (await send('post', flags, { key: 'beta', enabled: false })).body.id as string;
+    await sendWithFailingAudit('put', `${flags}/${id}`, { enabled: true });
+    await sendWithFailingAudit('delete', `${flags}/${id}`);
+    expect((await adminDb.featureFlag.findUniqueOrThrow({ where: { id } })).enabled).toBe(false);
+
+    // Refused changes keep their status and write no entry.
+    expect((await send('post', flags, { key: 'beta', enabled: true })).status).toBe(409);
+    expect((await send('put', `${flags}/${orgId}`, { enabled: true })).status).toBe(404);
+    expect((await send('delete', `${flags}/${orgId}`)).status).toBe(404);
+
+    expect((await send('put', `${flags}/${id}`, { enabled: true })).status).toBe(200);
+    expect((await send('delete', `${flags}/${id}`)).status).toBe(200);
+
+    const logs = await adminDb.auditLog.findMany({
+      where: { organizationId: orgId, resourceType: 'FeatureFlag' },
+      orderBy: { createdAt: 'asc' },
+    });
+    expect(logs).toMatchObject([
+      { action: 'FEATURE_FLAG_CREATED', actorId: owner.userId, resourceId: id, metadata: { key: 'beta', enabled: false } },
+      { action: 'FEATURE_FLAG_UPDATED', actorId: owner.userId, resourceId: id, metadata: { key: 'beta', enabled: true } },
+      { action: 'FEATURE_FLAG_DELETED', actorId: owner.userId, resourceId: id, metadata: { key: 'beta', enabled: true } },
+    ]);
   });
 
   it('a workspace transaction still sees and writes only its own workspace', async () => {
