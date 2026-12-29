@@ -171,6 +171,10 @@ This pattern addresses an ESM/NodeNext initialization issue fixed in commit `569
 - Google SSO uses OIDC and PKCE.
 - Preserve state validation, nonce validation, PKCE verification, and redirect validation. The nonce
   lives in the `sso_state` cookie; an ID token with a missing or different one is refused.
+- Google sign-in never links to an existing password account. Linking happens only from `/account`
+  (`POST /auth/sso/:provider/link`): signed in, current password, verified email, and a Google address
+  equal to the account's. The callback re-checks the session, both verified emails and the address; keep
+  that, because `sso_state` (which holds `linkUserId`) is not signed.
 - `User.emailVerifiedAt` is the only proof that a user owns their address (verification or
   invitation link, password reset or Google). Creating a workspace and sending invitations
   require it. Accepting by emailed link sets it: the link went to that address.

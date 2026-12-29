@@ -149,12 +149,17 @@ export async function authRoutes(app: FastifyInstance) {
     }
 
     const { user } = auth;
+    const google = await prisma.identity.findFirst({
+      where: { userId: user.id, provider: "google" },
+      select: { id: true },
+    });
 
     return reply.status(200).send({
       user: {
         id: user.id,
         email: user.email,
         emailVerified: user.emailVerifiedAt !== null,
+        googleConnected: google !== null,
         createdAt: user.createdAt,
         updatedAt: user.updatedAt,
       },

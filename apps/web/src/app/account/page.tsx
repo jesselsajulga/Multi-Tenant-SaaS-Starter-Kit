@@ -1,13 +1,23 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { requireSession } from "@/lib/auth";
+import { linkErrorMessage } from "@/lib/sso-errors";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { VerifyEmailBanner } from "@/components/auth/VerifyEmailBanner";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { UserMenu } from "@/components/shell/UserMenu";
 import { ChangePasswordForm } from "./ChangePasswordForm";
+import { ConnectGoogleForm } from "./ConnectGoogleForm";
 
-export default async function AccountPage() {
+export default async function AccountPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
   const session = await requireSession();
+  const { googleConnected, emailVerified } = session.user;
+  // A repeated callback can fail after the first one connected the account.
+  const linkError = googleConnected ? null : linkErrorMessage((await searchParams).error);
 
   return (
     <div className="min-h-screen bg-zinc-50 flex flex-col font-sans text-zinc-900">
@@ -40,6 +50,27 @@ export default async function AccountPage() {
             .
           </p>
           <ChangePasswordForm />
+        </section>
+
+        <section className="mt-6 rounded-lg border border-zinc-200 bg-white p-6 shadow-sm">
+          <h2 className="text-lg font-semibold">Google sign-in</h2>
+          {linkError && (
+            <Alert variant="destructive" className="mt-4">
+              <AlertDescription>{linkError}</AlertDescription>
+            </Alert>
+          )}
+          <p className="mt-1 text-sm text-zinc-500">
+            {googleConnected
+              ? "Connected. You can sign in with Google."
+              : emailVerified
+                ? "Not connected. Confirm your password to connect it."
+                : "Verify your email before connecting Google."}
+          </p>
+          {!googleConnected && emailVerified && (
+            <div className="mt-6">
+              <ConnectGoogleForm />
+            </div>
+          )}
         </section>
       </main>
     </div>

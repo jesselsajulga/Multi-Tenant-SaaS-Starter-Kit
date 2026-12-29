@@ -1,6 +1,7 @@
 import { test, expect, type APIRequestContext } from "@playwright/test";
 import { newUser, createWorkspace, signIn } from "./helpers";
 import { emailedLinks, emailSubjects } from "./mailpit";
+import { connectGoogle } from "./db";
 
 const NEW_PASSWORD = "e2e-new-password-456";
 
@@ -88,4 +89,45 @@ test("changing the password keeps this device signed in and signs out the others
   await expect(page.getByRole("heading", { name: "Account settings" })).toBeVisible();
   await otherDevice.goto("/organizations");
   await expect(otherDevice).toHaveURL(/\/login/);
+});
+
+test("connecting Google asks for the password and explains a refusal", async ({ browser }) => {
+  const { page } = await newUser(browser, "google-link");
+  await page.goto("/account");
+  await expect(page.getByText("Not connected.")).toBeVisible();
+  await page.getByLabel("Your password").fill("not-the-password");
+  await page.getByRole("button", { name: "Connect Google" }).click();
+  await expect(page.getByText("Current password is incorrect")).toBeVisible();
+
+  await page.goto("/account?error=google_email_mismatch");
+  await expect(page.getByText("Choose the Google account that uses the same email as this account.")).toBeVisible();
+  await page.goto("/account?error=made-up-text");
+  await expect(page.getByRole("heading", { name: "Google sign-in" })).toBeVisible();
+  await expect(page.getByText("made-up-text")).toHaveCount(0);
+});
+
+test("the right password sends the browser to Google", async ({ browser }) => {
+  const { page, password } = await newUser(browser, "google-start");
+  // Never contact Google: answer in its place.
+  await page.route("https://accounts.google.com/**", (route) => route.fulfill({ body: "Google stand-in" }));
+  await page.goto("/account");
+  await page.getByLabel("Your password").fill(password);
+  await page.getByRole("button", { name: "Connect Google" }).click();
+  await expect(page).toHaveURL(/^https:\/\/accounts\.google\.com\//);
+});
+
+test("a connected account says so, without an error left by a repeated callback", async ({ browser }) => {
+  const { page, email } = await newUser(browser, "google-connected");
+  await connectGoogle(email);
+  await page.goto("/account?error=sso_failed");
+  await expect(page.getByText("Connected. You can sign in with Google.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Connect Google" })).toHaveCount(0);
+  await expect(page.getByText("Connecting Google didn't work.")).toHaveCount(0);
+});
+
+test("an unverified user must verify their email before connecting Google", async ({ browser }) => {
+  const { page } = await newUser(browser, "google-unverified", { verified: false });
+  await page.goto("/account");
+  await expect(page.getByText("Verify your email before connecting Google.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Connect Google" })).toHaveCount(0);
 });
