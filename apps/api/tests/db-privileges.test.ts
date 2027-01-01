@@ -18,9 +18,12 @@ const EXPECTED_TABLE_PRIVILEGES: Record<string, string[]> = {
   OrganizationInvitation: ['DELETE', 'INSERT', 'SELECT', 'UPDATE'],
   Project: ['DELETE', 'INSERT', 'SELECT', 'UPDATE'],
   StorageCleanupJob: ['INSERT'],
+  DocumentIndex: ['SELECT', 'UPDATE'],
+  DocumentChunk: ['DELETE', 'INSERT', 'SELECT'],
   Subscription: ['DELETE', 'INSERT', 'SELECT', 'UPDATE'],
   UsageEvent: ['INSERT', 'SELECT'],
   // No access.
+  AiAccess: [],
   EmailToken: [],
   Identity: [],
   Organization: [],
@@ -40,6 +43,11 @@ const EXPECTED_SYSTEM_PRIVILEGES: Record<string, string[]> = {
   AuditLog: ['INSERT', 'SELECT'],
   EmailToken: ['DELETE', 'INSERT', 'SELECT', 'UPDATE'],
   FeatureFlag: [],
+  // Only the operator's script (the tables' owner) may approve an organization for AI.
+  AiAccess: ['SELECT'],
+  DocumentIndex: ['INSERT', 'SELECT', 'UPDATE'],
+  // Document text: never readable by the login that bypasses RLS.
+  DocumentChunk: [],
   File: ['DELETE', 'SELECT', 'UPDATE'],
   Folder: [],
   Identity: ['INSERT', 'SELECT'],

@@ -108,6 +108,7 @@ model Organization {
   usageEvents    UsageEvent[]
   usageSyncLogs  UsageSyncLog[]
   ssoConnections OrganizationSsoConnection[]
+  aiAccess       AiAccess?
 }
 
 model OrganizationMember {
@@ -190,6 +191,10 @@ model File {
   folder     Folder? @relation(fields: [folderId], references: [id], onDelete: SetNull)
   uploadedBy User?   @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
 
+  documentIndex  DocumentIndex?
+  documentChunks DocumentChunk[]
+
+  @@unique([id, organizationId])
   @@index([organizationId, projectId])
   @@index([organizationId, projectId, folderId])
   @@index([uploadedById])
@@ -363,4 +368,60 @@ model UsageSyncLog {
 
   @@index([organizationId, metric, syncedThroughTimestamp, syncedThroughId])
   @@index([status])
+}
+
+// An organization the operator approved for AI features. Written only by scripts/ai-access.ts:
+// the API's logins have no write access.
+model AiAccess {
+  organizationId String   @id
+  enabled        Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+}
+
+enum DocumentIndexStatus {
+  PENDING
+  PROCESSING
+  READY
+  FAILED
+}
+
+// One row per searchable file; also the indexing job (src/workers/document-index.worker.ts).
+model DocumentIndex {
+  fileId         String              @id
+  organizationId String
+  status         DocumentIndexStatus @default(PENDING)
+  failureCode    String?
+  attempts       Int                 @default(0)
+  nextAttemptAt  DateTime            @default(now())
+  lockedAt       DateTime?
+  lockToken      String?             @unique
+  chunkCount     Int?
+  embeddingModel String?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @default(now()) @updatedAt
+
+  file File @relation(fields: [fileId, organizationId], references: [id, organizationId], onDelete: Cascade)
+
+  @@unique([fileId, organizationId])
+  @@index([status, nextAttemptAt])
+}
+
+// A passage of a file's text. Its migration also adds a full-text index on content.
+model DocumentChunk {
+  id             String                      @id @default(uuid())
+  organizationId String
+  fileId         String
+  ordinal        Int
+  page           Int?
+  heading        String?
+  content        String
+  embedding      Unsupported("vector(1024)")
+
+  file File @relation(fields: [fileId, organizationId], references: [id, organizationId], onDelete: Cascade)
+
+  @@unique([fileId, ordinal])
+  @@index([organizationId])
 }
