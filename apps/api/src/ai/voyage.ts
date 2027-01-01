@@ -48,7 +48,9 @@ export async function embed(
   }
 
   if (status !== 200) {
-    throw new EmbeddingError(`Voyage answered with status ${status}`, status === 429 || status >= 500);
+    // A refused key is the operator's to fix, not a fault of the document being indexed.
+    const retryable = [401, 403, 429].includes(status) || status >= 500;
+    throw new EmbeddingError(`Voyage answered with status ${status}`, retryable);
   }
 
   const parsed = responseSchema.safeParse(body);

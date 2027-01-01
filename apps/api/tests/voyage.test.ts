@@ -51,7 +51,7 @@ describe('Voyage client', () => {
     expect(received.body).toEqual({ model: 'voyage-4', input: ['a', 'b'], input_type: 'query', output_dimension: 1024, truncation: false });
   });
 
-  it.each([[429, true], [500, true], [503, true], [400, false], [401, false]])('status %i: retryable %s', async (status, retryable) => {
+  it.each([[429, true], [500, true], [503, true], [401, true], [403, true], [400, false], [413, false]])('status %i: retryable %s', async (status, retryable) => {
     answer = { status, body: { detail: 'provider says: private text' } };
     expect((await failure()).retryable).toBe(retryable);
   });

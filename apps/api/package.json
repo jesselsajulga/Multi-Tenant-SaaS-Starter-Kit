@@ -9,6 +9,8 @@
     "start": "node dist/server.js",
     "db:setup": "tsx scripts/setup-db.ts",
     "ai:access": "tsx scripts/ai-access.ts",
+    "worker:documents": "tsx src/document-worker.ts",
+    "worker:documents:start": "node dist/document-worker.js",
     "test": "vitest run",
     "test:watch": "vitest"
   },
