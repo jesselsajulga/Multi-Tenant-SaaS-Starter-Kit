@@ -237,7 +237,7 @@ Invite-only: AI works only in workspaces the operator approves. Design and plan 
 
 - [~] AI 1, documents and search: indexing worker, search by meaning and keyword, search page, file status.
       Tested with a stand-in for Voyage AI. Left: measure quality with the real service
-      (`npm run eval:search`, target 90%), apply the migration to dev, CI run
+      (`npm run eval:search`, target 90%), one real PDF on dev, CI run
 - [ ] AI 2, answers with citations: spending limits per workspace, cost records, answer evaluation
 - [ ] AI 3, invite-only launch (needs the Phase 11 production gate)
 - [ ] AI 4, read-only tool calling
