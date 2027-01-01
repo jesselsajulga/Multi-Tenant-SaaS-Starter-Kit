@@ -9,6 +9,7 @@ import {
     buildFolderOptions,
     sortEntries,
     relativeTime,
+    indexStatus,
 } from "./files.ts";
 
 test("rejects empty, oversized and long-named files", () => {
@@ -71,4 +72,20 @@ test("describes times relative to now", () => {
     assert.equal(relativeTime(new Date("2026-12-17T09:00:00Z"), now), "3 hours ago");
     assert.equal(relativeTime(new Date("2026-12-16T12:00:00Z"), now), "yesterday");
     assert.equal(relativeTime(new Date("2026-12-10T12:00:00Z"), now), "7 days ago");
+});
+
+test("describes whether a file can be searched", () => {
+    assert.equal(indexStatus(null), null);
+    assert.equal(indexStatus(undefined), null);
+    assert.equal(indexStatus({ status: "READY", failureCode: null }).label, "Searchable");
+    for (const status of ["PENDING", "PROCESSING"]) {
+        assert.equal(indexStatus({ status, failureCode: null }).label, "Processing");
+    }
+    assert.deepEqual(indexStatus({ status: "FAILED", failureCode: "NO_TEXT" }), {
+        label: "Not searchable",
+        variant: "warning",
+        reason: "No text was found. Scanned documents aren't supported.",
+    });
+    // A code added to the API later still gets an explanation.
+    assert.equal(indexStatus({ status: "FAILED", failureCode: "NEW" }).reason, "Processing failed. Try again.");
 });

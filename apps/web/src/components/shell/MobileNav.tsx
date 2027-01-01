@@ -3,15 +3,16 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, LayoutDashboard, Users, FolderKanban, CreditCard, Settings, ScrollText, ToggleRight, type LucideIcon } from "lucide-react";
+import { Menu, LayoutDashboard, Users, FolderKanban, CreditCard, Settings, ScrollText, Search, ToggleRight, type LucideIcon } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger, SheetDescription } from "@/components/ui/sheet";
 
 interface MobileNavProps {
   organizationId: string;
   role: "OWNER" | "MEMBER";
+  aiEnabled: boolean;
 }
 
-export function MobileNav({ organizationId, role }: MobileNavProps) {
+export function MobileNav({ organizationId, role, aiEnabled }: MobileNavProps) {
   const [isOpen, setIsOpen] = useState(false);
   const pathname = usePathname();
 
@@ -30,6 +31,7 @@ export function MobileNav({ organizationId, role }: MobileNavProps) {
       items: [
         { label: "Team", href: `/organizations/${organizationId}/team`, icon: Users },
         { label: "Projects", href: `/organizations/${organizationId}/projects`, icon: FolderKanban },
+        ...(aiEnabled ? [{ label: "Search", href: `/organizations/${organizationId}/search`, icon: Search }] : []),
       ]
     },
     {

@@ -3,10 +3,11 @@
 import { useRef } from "react";
 import Link from "next/link";
 import { ChevronRight, File as FileIcon, Folder, FolderOpen, Upload } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useToast } from "@/components/ui/toast";
-import { formatBytes, relativeTime, sortEntries } from "@/lib/files";
+import { formatBytes, indexStatus, relativeTime, sortEntries } from "@/lib/files";
 import { downloadFile, FileRowActions } from "./FileRowActions";
 import { FolderRowActions, NewFolderButton } from "./FolderActions";
 import { UploadPanel } from "./UploadPanel";
@@ -29,6 +30,17 @@ function Timestamp({ value }: { value: string }) {
     <time dateTime={value} title={date.toLocaleString()} suppressHydrationWarning>
       {relativeTime(date)}
     </time>
+  );
+}
+
+function SearchStatus({ file }: { file: FileItem }) {
+  const status = indexStatus(file.index);
+  if (!status) return null;
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 pl-6 text-xs text-muted-foreground">
+      <Badge variant={status.variant}>{status.label}</Badge>
+      {status.reason}
+    </div>
   );
 }
 
@@ -157,6 +169,7 @@ export function FileBrowser({ organizationId, projectId, folderId, trail, folder
                       <FileIcon className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                       <span className="truncate">{file.name}</span>
                     </button>
+                    <SearchStatus file={file} />
                   </td>
                   <td className="hidden px-4 py-2.5 font-mono text-xs text-muted-foreground sm:table-cell">
                     {formatBytes(file.size)}

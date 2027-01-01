@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Download, MoreHorizontal, Trash2 } from "lucide-react";
+import { Download, MoreHorizontal, RotateCw, Trash2 } from "lucide-react";
 import { apiClient } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -47,6 +47,16 @@ export function FileRowActions({
     if (failure) toast({ title: failure, variant: "destructive" });
   };
 
+  const handleReindex = async () => {
+    const res = await apiClient(`/projects/${projectId}/files/${file.id}/reindex`, {
+      method: "POST",
+      headers: { "x-organization-id": organizationId },
+    });
+    if (res.error) toast({ title: res.error, variant: "destructive" });
+    else toast({ title: "Processing started again" });
+    router.refresh();
+  };
+
   const handleDelete = async () => {
     setDeleting(true);
     setError(null);
@@ -76,6 +86,11 @@ export function FileRowActions({
           <DropdownMenuItem onSelect={handleDownload}>
             <Download className="mr-2 h-4 w-4" aria-hidden="true" /> Download
           </DropdownMenuItem>
+          {file.index?.status === "FAILED" && (
+            <DropdownMenuItem onSelect={handleReindex}>
+              <RotateCw className="mr-2 h-4 w-4" aria-hidden="true" /> Retry processing
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem onSelect={() => setConfirmOpen(true)} className="text-red-600">
             <Trash2 className="mr-2 h-4 w-4" aria-hidden="true" /> Delete
           </DropdownMenuItem>

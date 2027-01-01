@@ -74,3 +74,22 @@ export function relativeTime(date: Date, now: Date = new Date()): string {
     if (months < 12) return format.format(-months, "month");
     return format.format(-Math.floor(months / 12), "year");
 }
+
+export type FileIndex = { status: "PENDING" | "PROCESSING" | "READY" | "FAILED"; failureCode: string | null };
+
+const INDEX_FAILURES: Record<string, string> = {
+    TOO_LARGE: "The file is over 20 MB.",
+    NO_TEXT: "No text was found. Scanned documents aren't supported.",
+    PASSWORD_PROTECTED: "The file is password protected.",
+    UNREADABLE: "The file could not be read.",
+    TOO_MUCH_TEXT: "The document is too long.",
+};
+
+// Null when the workspace has no AI access or the file type is not supported.
+export function indexStatus(index: FileIndex | null | undefined) {
+    if (!index) return null;
+    if (index.status === "READY") return { label: "Searchable", variant: "success" as const, reason: null };
+    if (index.status !== "FAILED") return { label: "Processing", variant: "secondary" as const, reason: null };
+    const reason = INDEX_FAILURES[index.failureCode ?? ""] ?? "Processing failed. Try again.";
+    return { label: "Not searchable", variant: "warning" as const, reason };
+}

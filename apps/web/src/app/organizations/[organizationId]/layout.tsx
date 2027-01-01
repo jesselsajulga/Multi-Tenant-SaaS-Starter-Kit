@@ -2,6 +2,7 @@ import { ReactNode } from "react";
 import { Sidebar } from "@/components/shell/Sidebar";
 import { VerifyEmailBanner } from "@/components/auth/VerifyEmailBanner";
 import { Header } from "@/components/shell/Header";
+import { getAiEnabled } from "@/lib/ai";
 import { requireSession, requireOrganizationAccess, getUserOrganizations } from "@/lib/auth";
 
 interface OrganizationLayoutProps {
@@ -22,8 +23,8 @@ export default async function OrganizationLayout({ children, params }: Organizat
   // 2. Authorize organization access
   const context = await requireOrganizationAccess(organizationId);
 
-  // 3. Fetch all organizations for the switcher
-  const organizations = await getUserOrganizations();
+  // 3. Fetch all organizations for the switcher, and whether to link to Search
+  const [organizations, aiEnabled] = await Promise.all([getUserOrganizations(), getAiEnabled(organizationId)]);
 
   return (
     <AppShell
@@ -32,12 +33,14 @@ export default async function OrganizationLayout({ children, params }: Organizat
           session={session} 
           organizations={organizations} 
           currentOrganizationId={organizationId} 
+          aiEnabled={aiEnabled}
         />
       }
       sidebar={
         <Sidebar 
           organizationId={organizationId} 
           role={context.role} 
+          aiEnabled={aiEnabled}
         />
       }
     >
