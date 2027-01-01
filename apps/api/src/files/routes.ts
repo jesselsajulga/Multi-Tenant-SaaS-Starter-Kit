@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { randomUUID } from "node:crypto";
 
+import { AI_NOT_ENABLED, hasAiAccess } from "../ai/access";
 import { authenticateRequest } from "../auth/authenticate";
 import { authorizeRequest } from "../auth/authorize";
 import { createAuditLog } from "../audit/logger";
@@ -428,9 +429,65 @@ export async function fileRoutes(app: FastifyInstance) {
             },
         });
 
+        // Whether each file can be searched; null without AI access or for other file types.
+        const indexes = files.length > 0 && (await hasAiAccess(access.orgId))
+            ? await access.tenantPrisma.documentIndex.findMany({
+                where: { fileId: { in: files.map(({ id }) => id) } },
+                select: { fileId: true, status: true, failureCode: true },
+            })
+            : [];
+        const indexOf = new Map(indexes.map(({ fileId, ...index }) => [fileId, index]));
+
         return reply.status(200).send({
-            files: files.map(serializeFile),
+            files: files.map((file) => ({ ...serializeFile(file), index: indexOf.get(file.id) ?? null })),
         });
+    });
+
+    // RETRY INDEXING A FILE FOR SEARCH
+    app.post("/projects/:projectId/files/:fileId/reindex", async (request, reply) => {
+        const auth = await authenticateRequest(request);
+
+        if (!auth) {
+            return reply.status(401).send({ error: "Unauthorized" });
+        }
+
+        const access = await verifyTenantAccess(request, auth.user.id);
+
+        if (access.error !== undefined) {
+            return reply.status(access.status).send({ error: access.error, code: access.code });
+        }
+
+        const params = fileIdParamsSchema.safeParse(request.params);
+
+        if (!params.success) {
+            return reply.status(400).send({ error: "Invalid project or file ID" });
+        }
+
+        const { projectId, fileId } = params.data;
+
+        if (!(await hasAiAccess(access.orgId))) {
+            return reply.status(403).send(AI_NOT_ENABLED);
+        }
+
+        const file = await access.tenantPrisma.file.findFirst({
+            where: { id: fileId, projectId, organizationId: access.orgId },
+            select: { id: true },
+        });
+
+        if (!file) {
+            return reply.status(404).send({ error: "File not found" });
+        }
+
+        const { count } = await access.tenantPrisma.documentIndex.updateMany({
+            where: { fileId, status: "FAILED" },
+            data: { status: "PENDING", failureCode: null, attempts: 0, nextAttemptAt: new Date() },
+        });
+
+        if (count === 0) {
+            return reply.status(409).send({ error: "Only a file that failed can be processed again" });
+        }
+
+        return reply.status(200).send({ message: "File queued for processing" });
     });
 
 

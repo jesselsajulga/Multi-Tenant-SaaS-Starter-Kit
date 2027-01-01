@@ -12,6 +12,8 @@ export function assertAiConfigured(): void {
   }
 }
 
+export const AI_NOT_ENABLED = { error: "AI features are not enabled for this workspace", code: "AI_NOT_ENABLED" };
+
 // Approval is written only by scripts/ai-access.ts. Not a feature flag: owners can edit those.
 export async function hasAiAccess(organizationId: string): Promise<boolean> {
   if (!aiEnabledForSite()) return false;
