@@ -28,7 +28,8 @@ function markdownSections(text: string): Section[] {
     const mark = /^ {0,3}(```|~~~)/.exec(line)?.[1];
     if (mark) fence = fence === null ? mark : fence === mark ? null : fence;
     const heading = fence === null && !mark ? /^ {0,3}#{1,6}\s+(.*?)(?:\s+#+)?\s*$/.exec(line)?.[1] : undefined;
-    if (heading) sections.push({ text: "", page: null, heading, hasBody: false });
+    // Cut, because it is stored with every passage of its section; the text keeps all of it.
+    if (heading) sections.push({ text: "", page: null, heading: heading.slice(0, 200), hasBody: false });
     const section = sections[sections.length - 1];
     section.text += `${line}\n`;
     if (!heading && line.trim()) section.hasBody = true;

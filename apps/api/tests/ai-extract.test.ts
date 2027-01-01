@@ -74,6 +74,12 @@ describe('extractSections', { timeout: 30_000 }, () => {
     expect(Date.now() - started).toBeLessThan(10_000);
   });
 
+  it('shortens a huge heading, which is stored with every passage', async () => {
+    const [section] = await extractSections('markdown', Buffer.from(`# ${'h'.repeat(5000)}\nbody`));
+    expect(section.heading).toBe('h'.repeat(200));
+    expect(section.text).toContain('h'.repeat(5000));
+  });
+
   it('stops a small file that unpacks to more memory than allowed', async () => {
     // Unpacked bytes are not part of the JavaScript heap, which is all that Node's own limit covers.
     const bomb = await docx(['x'.repeat(150 * 2 ** 20)]);

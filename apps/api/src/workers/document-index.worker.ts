@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { chunkSections, type Chunk } from "../ai/chunk";
 import { DocumentError, documentKind, extractSections, SUPPORTED_EXTENSIONS } from "../ai/extract";
 import { embed, EMBEDDING_MODEL, EmbeddingError } from "../ai/voyage";
-import { prisma, tenantDb } from "../db";
+import { getTenantPrisma, prisma, tenantDb } from "../db";
 import { Prisma } from "../generated/prisma/client";
 import { safeErrorSummary } from "../storage/safe-error";
 import { ObjectTooLargeError, readStoredObject } from "../storage/service";
@@ -56,6 +56,8 @@ export async function enqueueMissingDocuments(): Promise<number> {
     WHERE f."status" = 'READY'
       AND f."originalName" ~* ${supported}
       AND NOT EXISTS (SELECT 1 FROM "DocumentIndex" d WHERE d."fileId" = f."id")
+    -- A file that is being deleted is skipped: waiting for it could deadlock with the deletion.
+    FOR KEY SHARE OF f SKIP LOCKED
     ON CONFLICT DO NOTHING`;
 }
 
@@ -131,6 +133,17 @@ async function save(document: ClaimedDocument, chunks: Chunk[], embeddings: numb
   }
 }
 
+// Voyage charged for these although nothing was saved.
+async function recordUnsavedTokens({ fileId, organizationId }: ClaimedDocument, tokens: number, logger: WorkerLogger) {
+  if (tokens === 0) return;
+  try {
+    await getTenantPrisma(organizationId).usageEvent.create({ data: { organizationId, metric: "AI_TOKENS", quantity: tokens } });
+  } catch (error) {
+    // The workspace may be gone too.
+    logger.warn({ fileId, tokens, err: safeErrorSummary(error) }, "Tokens of an unfinished document were not recorded");
+  }
+}
+
 export type DocumentResult = "indexed" | "failed" | "retry" | "lost" | "idle";
 
 export async function processNextDocument(deps: WorkerDeps = {}): Promise<DocumentResult> {
@@ -140,6 +153,8 @@ export async function processNextDocument(deps: WorkerDeps = {}): Promise<Docume
 
   const { fileId, attempts } = document;
   const startedAt = Date.now();
+  let tokens = 0;
+  const giveBack = () => settle(document, { status: "PENDING", attempts: attempts - 1, nextAttemptAt: new Date() });
   try {
     // Taken over after repeated crashes: this file may be what kills the worker.
     if (attempts > MAX_ATTEMPTS) {
@@ -158,8 +173,13 @@ export async function processNextDocument(deps: WorkerDeps = {}): Promise<Docume
     if (chunks.length > MAX_CHUNKS) throw new DocumentError("TOO_MUCH_TEXT");
 
     const embeddings: number[][] = [];
-    let tokens = 0;
     for (let i = 0; i < chunks.length; i += EMBED_BATCH) {
+      // Withdrawing access stops a document that is already being indexed, too.
+      if (!(await prisma.aiAccess.findUnique({ where: { organizationId: document.organizationId } }))?.enabled) {
+        await recordUnsavedTokens(document, tokens, logger);
+        await giveBack();
+        return "retry";
+      }
       const texts = chunks.slice(i, i + EMBED_BATCH).map(({ content }) => content);
       const result = await embedTexts(texts, "document", { timeoutMs: EMBED_TIMEOUT_MS, signal });
       embeddings.push(...result.embeddings);
@@ -167,14 +187,16 @@ export async function processNextDocument(deps: WorkerDeps = {}): Promise<Docume
     }
 
     if (!(await save(document, chunks, embeddings, tokens))) {
+      await recordUnsavedTokens(document, tokens, logger);
       logger.info({ fileId }, "Document was deleted or taken over while it was indexed");
       return "lost";
     }
     logger.info({ fileId, chunks: chunks.length, tokens, ms: Date.now() - startedAt }, "Document indexed");
     return "indexed";
   } catch (error) {
+    await recordUnsavedTokens(document, tokens, logger);
     if (signal?.aborted) {
-      await settle(document, { status: "PENDING", attempts: attempts - 1, nextAttemptAt: new Date() });
+      await giveBack();
       return "retry";
     }
 

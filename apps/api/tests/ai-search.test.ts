@@ -178,6 +178,16 @@ describe('document search', () => {
       vi.stubEnv('AI_ENABLED', 'true');
     });
 
+    it('limits retries, which are paid for, to 10 a minute for each user', async () => {
+      const id = await addFile(orgA, projectA, 'again.pdf', []);
+      const limited = buildApp({ rateLimiting: true });
+      await limited.listen({ port: 0, host: '127.0.0.1' });
+      const statuses = await Promise.all(Array.from({ length: 11 }, () =>
+        request(limited.server).post(`/projects/${projectA}/files/${id}/reindex`).set('Cookie', owner).set('x-organization-id', orgA).then((r) => r.status)));
+      await limited.close();
+      expect(statuses.sort()).toEqual([...Array(10).fill(409), 429]);
+    });
+
     it('lets any member retry a failed file, and nothing else', async () => {
       const id = await addFile(orgA, projectA, 'retry.pdf', [], { status: 'FAILED', failureCode: 'UNAVAILABLE', attempts: 5 });
       expect((await reindex(id, outsider, orgB, projectB)).status).toBe(404);

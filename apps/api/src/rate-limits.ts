@@ -49,3 +49,6 @@ export const searchRateLimit = {
     hook: "preHandler" as const,
     keyGenerator: async (request: FastifyRequest) => (await authenticateRequest(request))?.user.id ?? request.ip,
 };
+
+// A retry sends the whole document to Voyage again.
+export const reindexRateLimit = { ...searchRateLimit, max: 10 };

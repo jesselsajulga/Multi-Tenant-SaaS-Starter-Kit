@@ -41,7 +41,9 @@ export async function searchDocuments(
     if (tokens > 0) await tx.usageEvent.create({ data: { organizationId, metric: "AI_TOKENS", quantity: tokens } });
 
     // Exact search: there is no vector index, so the workspace filter cannot hide matches.
-    // shortcut: compares every passage in the workspace; add an HNSW index once that is over 300 ms.
+    // shortcut: reads every passage in the workspace. Measured with 20,000 passages: 0.8 s by meaning, 1.8 s by
+    // keyword (RLS keeps Postgres from using the keyword index). Before workspaces pass about 3,000 passages,
+    // store the tsvector in a column and add an HNSW index.
     const byMeaning = vector
       ? await tx.$queryRaw<{ id: string }[]>`
           SELECT "id" FROM "DocumentChunk"

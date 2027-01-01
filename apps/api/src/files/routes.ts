@@ -7,6 +7,7 @@ import { authorizeRequest } from "../auth/authorize";
 import { createAuditLog } from "../audit/logger";
 import { notifyActivity } from "../notifications/service";
 import { tenantDb } from "../db";
+import { reindexRateLimit } from "../rate-limits";
 import { storageBucket } from "../storage/client";
 import {
     lockForFileCreation,
@@ -444,7 +445,7 @@ export async function fileRoutes(app: FastifyInstance) {
     });
 
     // RETRY INDEXING A FILE FOR SEARCH
-    app.post("/projects/:projectId/files/:fileId/reindex", async (request, reply) => {
+    app.post("/projects/:projectId/files/:fileId/reindex", { config: { rateLimit: reindexRateLimit } }, async (request, reply) => {
         const auth = await authenticateRequest(request);
 
         if (!auth) {

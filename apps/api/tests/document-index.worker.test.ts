@@ -157,7 +157,7 @@ describe.skipIf(!testDatabaseUrl)('document index worker', { timeout: 30_000 }, 
     expect(await run()).toBe('failed');
   });
 
-  it('saves nothing when it lost the job or the file was deleted midway', async () => {
+  it('saves no text when it lost the job or the file was deleted midway, but counts the tokens', async () => {
     const before = (await usage()).length;
     const id = await queue();
     const during = (change: () => Promise<unknown>) => ({
@@ -167,7 +167,44 @@ describe.skipIf(!testDatabaseUrl)('document index worker', { timeout: 30_000 }, 
     expect(await chunks(id)).toEqual([]);
     await adminDb.documentIndex.update({ where: { fileId: id }, data: { status: 'PENDING' } });
     expect(await run(during(() => adminDb.file.delete({ where: { id } })))).toBe('lost');
-    expect((await usage()).length).toBe(before);
+    expect((await usage()).length).toBe(before + 2);
+  });
+
+  it('counts the tokens of a run that failed partway', async () => {
+    const before = (await usage()).length;
+    await queue();
+    const extract = async () => Array.from({ length: 65 }, (_, i) => ({ text: `page ${i}`, page: i + 1, heading: null }));
+    const failsSecond = async (texts: string[]) => {
+      if (texts.length < 64) throw new voyage.EmbeddingError('busy', true);
+      return embed(texts);
+    };
+    expect(await run({ extract, embed: failsSecond })).toBe('retry');
+    const events = await usage();
+    expect(events.length).toBe(before + 1);
+    expect(events.at(-1)!.quantity).toBe(64 * 3);
+  });
+
+  it('stops sending text when access is withdrawn midway, without using an attempt', async () => {
+    const id = await queue();
+    const extract = async () => Array.from({ length: 65 }, (_, i) => ({ text: `page ${i}`, page: i + 1, heading: null }));
+    const withdraws = vi.fn(async (texts: string[]) => {
+      await adminDb.aiAccess.update({ where: { organizationId: org }, data: { enabled: false } });
+      return embed(texts);
+    });
+    expect(await run({ extract, embed: withdraws })).toBe('retry');
+    expect(withdraws).toHaveBeenCalledTimes(1);
+    expect(await row(id)).toMatchObject({ status: 'PENDING', attempts: 0, lockToken: null });
+    expect(await chunks(id)).toEqual([]);
+  });
+
+  it('does not wait for files that are being deleted when it queues', async () => {
+    const [busy, free] = [await addFile(), await addFile()];
+    await adminDb.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 AS "locked" FROM "File" WHERE "id" = ${busy} FOR UPDATE`;
+      const result = await Promise.race([worker.enqueueMissingDocuments(), new Promise((r) => setTimeout(() => r('blocked'), 2000))]);
+      expect(result).toBe(1);
+    }, { timeout: 10_000 });
+    expect(await row(free)).not.toBeNull();
   });
 
   it('leaves the files of an organization whose access was withdrawn', async () => {
