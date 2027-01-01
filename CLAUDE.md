@@ -13,7 +13,8 @@ Two independent npm applications; there is no root npm workspace.
 
 Infrastructure:
 
-- PostgreSQL 15 — Docker container, host port `5433`, container port `5432`.
+- PostgreSQL 15 with pgvector — built from `docker/postgres/Dockerfile`, host port `5433`, container port `5432`.
+  Keep the Alpine base: a Debian image cannot safely reuse the existing volume.
 - Silo — S3-compatible object storage, API port `9000`, console port `9001`.
 - Mailpit — local mail catcher, SMTP port `1025`, inbox `http://localhost:8025`. Nothing leaves it.
 - API — port `4000` (`PORT` overrides it).
@@ -420,7 +421,28 @@ The repository includes:
 
 These scripts can change storage ownership or cleanup-job state. Verify the target database, bucket ownership, and intended job selection before invoking them. Never guess arguments or run ownership-claim or requeue operations against development resources without explicit authorization.
 
-## 9. Environment and CI
+## 9. AI: Document Search
+
+Design: `docs/superpowers/specs/2027-01-01-ai-phase-1-documents-and-search-design.md`.
+
+- **Access:** AI is off unless `AI_ENABLED=true` and the workspace has an enabled `AiAccess` row (`hasAiAccess`).
+  Only the operator approves one: `npm run ai:access -- --database <db> --organization <id> --enable|--disable`.
+  Never add an endpoint for it, and check access before any paid call.
+- **Worker:** `npm run worker:documents` (built: `worker:documents:start`) is a process of its own. It queues ready,
+  supported files every 5 seconds and claims one at a time with `FOR UPDATE SKIP LOCKED` and a lock token.
+  `LOCK_MINUTES` must stay above the longest run (sum in the comment beside it). `save` takes its locks in the
+  order organization, file, index row; keep it, because deletions do the same.
+- **Untrusted files** are parsed only in the child process of `src/ai/extract.ts`: no secrets in its environment, and
+  limits on time, heap, total memory and text length. Never parse an upload in the API or the worker itself.
+- **Tables:** `DocumentChunk` holds document text. `app_user` reads and writes it under RLS; `app_system` has no access
+  to it. `DocumentIndex` is the queue and status of each file. Deleting a file deletes both.
+- **Search** combines exact vector distance and keywords in one tenant transaction. There is no vector index: an
+  approximate one could hide matches behind the workspace filter.
+- **Never log** passages, questions, file names or the Voyage key, nor put questions in URLs. Tests never call Voyage AI;
+  only `npm run eval:search` does, on a marked test database with invented documents.
+- Indexing and searching record `AI_TOKENS` usage events.
+
+## 10. Environment and CI
 
 ### Environment configuration
 
@@ -437,6 +459,7 @@ Relevant environment variables include:
   development sends to Mailpit (`localhost:1025`), `NODE_ENV=test` uses a no-network transport,
   production refuses to start. Browser tests point the test API at Mailpit.
 - `STORAGE_CLEANUP_TEST_DATABASE_URL`
+- `AI_ENABLED`, `VOYAGE_API_KEY` (required when AI is enabled), `VOYAGE_API_URL` (tests only) — section 9.
 - `STORAGE_CLEANUP_WORKER_ENABLED`
 - `STORAGE_CLEANUP_INTERVAL_MS`
 - `PORT` — API listen port (default `4000`); `NEXT_DIST_DIR` — web build folder (default `.next`).
@@ -462,7 +485,7 @@ runs web lint (errors fail it) and the web unit tests. CI uses Node 24.
 
 Preserve this isolation. Never redirect CI integration tests to a developer database or real Silo bucket.
 
-## 10. Frontend
+## 11. Frontend
 
 ### Framework
 
@@ -488,7 +511,7 @@ Inspect the existing route tree and shared UI/layout primitives before adding pa
 
 Frontend permissions are for presentation only. Backend authorization remains authoritative.
 
-## 11. Agent Workflow and Project Safety
+## 12. Agent Workflow and Project Safety
 
 - Use relevant installed skills, plugins, and MCP tools when they materially improve the task. Select the smallest effective set.
 - Use Graphify for relevant code relationship analysis and verify important findings against current source.
@@ -498,11 +521,11 @@ Frontend permissions are for presentation only. Backend authorization remains au
 - Do not modify, stage, commit, push, deploy, reset, or perform destructive database, storage, or Docker operations without explicit authorization.
 - Make the smallest correct change and report changed files, verification performed, and unresolved risks.
 
-## 12. Known Security Limitations
+## 13. Known Security Limitations
 
 The following are unresolved and must not be presented as implemented protections:
 
-- Request logging is not redacted: `app.ts` uses `logger: true`, so full URLs are logged, including invitation verification tokens and Google SSO callback `code`/`state`. Never log sensitive data and don't assume these values are hidden.
+- Request logs leave out the query string (`serializeRequestForLog`) but keep the path. Never put sensitive data in a path.
 - No documented storage ownership-recovery procedure exists for database restoration.
 
 When working on these areas, distinguish existing behavior, missing implementation, operational configuration, and proposed improvements.
