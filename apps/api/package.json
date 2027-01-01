@@ -8,6 +8,7 @@
     "build": "tsc && node -e \"const fs=require('fs');const f='dist/generated/prisma/client.js';if(fs.existsSync(f)){fs.writeFileSync(f, fs.readFileSync(f,'utf8').replace(/import\\\\.meta\\\\.url/g, '\\'file://\\' + __filename'))}\"",
     "start": "node dist/server.js",
     "db:setup": "tsx scripts/setup-db.ts",
+    "ai:access": "tsx scripts/ai-access.ts",
     "test": "vitest run",
     "test:watch": "vitest"
   },
