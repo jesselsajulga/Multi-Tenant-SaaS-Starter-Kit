@@ -1,4 +1,5 @@
 // Runs in its own process, without secrets: see extractSections. Handles one document, then is killed.
+import { Worker } from "node:worker_threads";
 import type { Section } from "./chunk";
 import type { DocumentKind, ExtractReply } from "./extract";
 
@@ -68,6 +69,22 @@ async function extract(kind: DocumentKind, bytes: Buffer): Promise<ExtractReply>
   return { sections };
 }
 
-process.once("message", async ({ kind, bytes }: { kind: DocumentKind; bytes: Uint8Array }) => {
+// Node's own memory limit leaves out unpacked bytes, so a small file could still fill the machine.
+// On a thread of its own, because a parser can block this one for seconds.
+function limitMemory(maxMemoryMb: number) {
+  const code = `setInterval(() => {
+    if (process.memoryUsage.rss() > ${maxMemoryMb * 2 ** 20}) process.kill(process.pid, "SIGKILL");
+  }, 20)`;
+  const watcher = new Worker(code, { eval: true, execArgv: [] });
+  return new Promise<void>((resolve) =>
+    watcher.once("online", () => {
+      watcher.unref(); // must not keep this process alive if its parent is gone
+      resolve();
+    })
+  );
+}
+
+process.once("message", async ({ kind, bytes, maxMemoryMb }: { kind: DocumentKind; bytes: Uint8Array; maxMemoryMb: number }) => {
+  await limitMemory(maxMemoryMb);
   process.send!(await extract(kind, Buffer.from(bytes)));
 });

@@ -33,11 +33,12 @@ export function childEnv(): NodeJS.ProcessEnv {
 }
 
 // Uploaded files are untrusted, so they are parsed in a process of their own, which is killed when it
-// takes too long and dies alone when it runs out of memory.
+// takes too long or too much memory.
 export function extractSections(
   kind: DocumentKind,
   bytes: Buffer,
-  { timeoutMs = 60_000, maxOldSpaceMb = 512, signal }: { timeoutMs?: number; maxOldSpaceMb?: number; signal?: AbortSignal } = {}
+  { timeoutMs = 60_000, maxOldSpaceMb = 512, maxMemoryMb = 1024, signal }:
+    { timeoutMs?: number; maxOldSpaceMb?: number; maxMemoryMb?: number; signal?: AbortSignal } = {}
 ): Promise<Section[]> {
   return new Promise((resolve, reject) => {
     const extension = path.extname(__filename); // .ts under tsx and Vitest, .js once built
@@ -76,6 +77,6 @@ export function extractSections(
         reject(error);
       }
     });
-    child.send({ kind, bytes }, () => {}); // a failure here ends in exit
+    child.send({ kind, bytes, maxMemoryMb }, () => {}); // a failure here ends in exit
   });
 }

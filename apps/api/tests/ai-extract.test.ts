@@ -74,6 +74,13 @@ describe('extractSections', { timeout: 30_000 }, () => {
     expect(Date.now() - started).toBeLessThan(10_000);
   });
 
+  it('stops a small file that unpacks to more memory than allowed', async () => {
+    // Unpacked bytes are not part of the JavaScript heap, which is all that Node's own limit covers.
+    const bomb = await docx(['x'.repeat(150 * 2 ** 20)]);
+    expect(bomb.length).toBeLessThan(2 ** 20);
+    await expect(extractSections('docx', bomb, { maxOldSpaceMb: 4000, maxMemoryMb: 300 })).rejects.toMatchObject({ code: 'UNREADABLE' });
+  }, 30_000);
+
   it('survives a file that unpacks to more than the memory limit', async () => {
     const bomb = await docx(['x'.repeat(150 * 1024 * 1024)]);
     expect(bomb.length).toBeLessThan(1024 * 1024);
