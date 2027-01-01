@@ -12,7 +12,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres:15
+        image: pgvector/pgvector:1.0.0-pg15
         env:
           POSTGRES_USER: root
           POSTGRES_PASSWORD: rootpassword
@@ -148,7 +148,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres:15
+        image: pgvector/pgvector:1.0.0-pg15
         env:
           POSTGRES_USER: root
           POSTGRES_PASSWORD: rootpassword

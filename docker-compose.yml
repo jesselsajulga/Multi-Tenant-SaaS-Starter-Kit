@@ -1,7 +1,8 @@
 ﻿
 services:
   postgres:
-    image: postgres:15-alpine
+    build: ./docker/postgres
+    image: saas-postgres:15-alpine-pgvector-1.0.0
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: password
