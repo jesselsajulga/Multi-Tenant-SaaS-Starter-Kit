@@ -217,7 +217,8 @@ passes and the privilege migration. One accident loses it.
 - [ ] Trusted proxy config; shared rate-limit store for more than one API instance
 - [~] Dependency audit: known alerts in both apps fixed 2027-01-02 (Next.js 16.5.3, Fastify 5.12.10, Prisma 7.10.1).
       `effect` and `mysql2` are overridden in `apps/api` because Prisma 7 pins vulnerable versions; drop the overrides
-      when it no longer does. Left: remove unused deps (`@fastify/multipart`), audit in CI
+      when it no longer does. CI audits packages and scans for secrets.
+      Left: remove unused deps (`@fastify/multipart`)
 - [ ] Production config: secure cookies, `FRONTEND_URL`, Stripe live keys, S3 bucket + CORS per env
 - [ ] Deployment and rollback procedure; migrations in the deploy pipeline
 - [ ] Backups with a tested restore (including storage ownership marker handling)
