@@ -4,6 +4,7 @@ import { assertLimitedLogins, disconnectDatabases } from "./db";
 import { createShutdownHandler } from "./shutdown";
 import { ensureStorageBucket } from "./storage/client";
 import { assertEmailConfigured } from "./email/transport";
+import { assertAiConfigured } from "./ai/access";
 import { safeErrorSummary, safeStackFrames } from "./storage/safe-error";
 import {
   startStorageCleanupWorker,
@@ -31,6 +32,7 @@ const shutdown = createShutdownHandler({
 const start = async () => {
   try {
     assertEmailConfigured();
+    assertAiConfigured();
     await assertLimitedLogins();
     await ensureStorageBucket();
 

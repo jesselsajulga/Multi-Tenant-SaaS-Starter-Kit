@@ -6,7 +6,9 @@ import {
     PutObjectCommand,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import type { Readable } from "node:stream";
 import { s3Client, storageBucket } from "./client";
+import { SafeMessageError } from "./safe-error";
 import { UPLOAD_URL_EXPIRY_SECONDS } from "./lifecycle";
 
 // Cleanup delays are derived from this; see uploadWindowClosesAt.
@@ -124,6 +126,32 @@ export async function listStoredObjects(
         ),
         nextToken: page.IsTruncated ? page.NextContinuationToken : undefined,
     };
+}
+
+export class ObjectTooLargeError extends SafeMessageError {}
+
+// Counts while reading, so a wrong size in the database cannot fill the memory.
+export async function readStoredObject(storageKey: string, maxBytes: number, signal?: AbortSignal): Promise<Buffer> {
+    const { Body } = await s3Client.send(
+        new GetObjectCommand({ Bucket: storageBucket, Key: storageKey }),
+        { abortSignal: signal }
+    );
+    const parts: Buffer[] = [];
+    let size = 0;
+    // The signal above covers only the request; destroying the body stops a stalled download.
+    const body = Body as Readable;
+    const stop = () => body.destroy(new SafeMessageError("Download was stopped"));
+    signal?.addEventListener("abort", stop, { once: true });
+    try {
+        for await (const part of body) {
+            size += part.length;
+            if (size > maxBytes) throw new ObjectTooLargeError("Stored object is larger than allowed");
+            parts.push(part);
+        }
+    } finally {
+        signal?.removeEventListener("abort", stop);
+    }
+    return Buffer.concat(parts);
 }
 
 export async function deleteStoredObject(

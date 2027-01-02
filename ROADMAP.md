@@ -6,7 +6,7 @@ clone, configure and deploy, with tenant isolation they can trust.
 **Scope:** a *starter kit*: auth, workspaces, teams, billing, projects and files, done properly.
 Product features (tasks, timelines, links) are optional extras, decided at the end.
 
-Last updated 2026-12-29. Reviewed 2026-12-16 against the code, 54 commits (2026-08-22 → 2026-12-09), 29 migrations,
+Last updated 2027-01-01. Reviewed 2026-12-16 against the code, 54 commits (2026-08-22 → 2026-12-09), 29 migrations,
 49 API routes and 17 web pages. Status: `[x]` done and verified, `[~]` partly done, `[ ]` not started.
 
 ---
@@ -147,8 +147,8 @@ passes and the privilege migration. One accident loses it.
 - [x] Per-organization feature flags with admin page
 - [x] Stripe checkout and portal; webhook signed, idempotent, order-safe at pinned API version
 - [x] Billing pages: overview, subscription, usage
-- [~] Usage metering: `recordUsage` / aggregation / Stripe meter code exists but nothing calls it
-      (wire it into a job, or remove it and the README claim)
+- [~] Usage metering: indexing and searching documents record `AI_TOKENS`; aggregation and the Stripe
+      meter sync exist but nothing calls them yet
 - [x] Checkout success/cancel and portal return URLs: were `/billing` (no such page) on port 5173;
       now `/organizations/:id/billing` on `FRONTEND_URL`, fallback port 3000 (unit-tested; the real
       Stripe redirect is checked in the test-mode run below)
@@ -231,6 +231,21 @@ passes and the privilege migration. One accident loses it.
 - [ ] Deployment guide
 - [ ] Changelog and tagged release
 
+## AI — tenant-aware document search and answers
+
+Invite-only: AI works only in workspaces the operator approves. Design and plan in `docs/superpowers/`.
+
+- [~] AI 1, documents and search: indexing worker, search by meaning and keyword, search page, file status.
+      Tested with a stand-in for Voyage AI. Left: measure quality with the real service
+      (`npm run eval:search`, target 90%), one real PDF on dev, CI run
+- [ ] AI 2, answers with citations: spending limits per workspace, cost records, answer evaluation
+- [ ] AI 3, invite-only launch (needs the Phase 11 production gate)
+- [ ] AI 4, read-only tool calling
+- [ ] AI 5, wider evaluation and monitoring
+- [ ] File status updates by itself (now: reload the page)
+- [ ] `npm run build` of the API from the normal Windows shell makes a server that cannot start (the
+      `import.meta` patch is not applied; Linux, CI and Git Bash are fine)
+
 ## Optional — product features (decide before building)
 
 They turn the kit into a product. Build only those the kit should demonstrate.
@@ -252,5 +267,6 @@ They turn the kit into a product. Build only those the kit should demonstrate.
 10 Admin and account UI
 11 Production gate
 12 Docs and release
+AI 1–5                                  ← now: AI 1
 Optional features
 ```

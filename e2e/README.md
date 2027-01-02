@@ -21,11 +21,16 @@ database `saas_e2e` and bucket `saas-e2e`. Your dev servers on 3000/4000 can kee
 The bucket `saas-e2e` is created by the API on its first start. It is never claimed, and the
 cleanup worker stays off in tests.
 
+After pulling new migrations, apply them to `saas_e2e` again (step 3).
+
+Document search runs against `scripts/voyage-stub.mjs` (port 4199), never Voyage AI itself.
+`search.spec.ts` starts and stops the document worker.
+
 ## Commands
 
 - `npm test`: all tests, headless. Playwright starts and stops both servers itself.
 - `npm run test:ui`: Playwright's UI for running and watching tests.
-- `npm run test:guard`: unit tests for the safety guard.
+- `npm run test:guard`: unit tests for the safety guard and the Voyage stub.
 
 ## Safety guard
 

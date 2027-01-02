@@ -2,15 +2,16 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Users, CreditCard, Settings, FolderKanban, ScrollText, ToggleRight, type LucideIcon } from "lucide-react";
+import { LayoutDashboard, Users, CreditCard, Settings, FolderKanban, ScrollText, Search, ToggleRight, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface SidebarProps {
   organizationId: string;
   role: "OWNER" | "MEMBER";
+  aiEnabled: boolean;
 }
 
-export function Sidebar({ organizationId, role }: SidebarProps) {
+export function Sidebar({ organizationId, role, aiEnabled }: SidebarProps) {
   const pathname = usePathname();
 
   type NavItem = { label: string; href: string; icon: LucideIcon; disabled?: boolean };
@@ -28,6 +29,7 @@ export function Sidebar({ organizationId, role }: SidebarProps) {
       items: [
         { label: "Team", href: `/organizations/${organizationId}/team`, icon: Users },
         { label: "Projects", href: `/organizations/${organizationId}/projects`, icon: FolderKanban },
+        ...(aiEnabled ? [{ label: "Search", href: `/organizations/${organizationId}/search`, icon: Search }] : []),
       ]
     },
     {

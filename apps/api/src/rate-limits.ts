@@ -1,4 +1,5 @@
 import type { FastifyRequest } from "fastify";
+import { authenticateRequest } from "./auth/authenticate";
 
 // Per-route limits for @fastify/rate-limit (registered in app.ts with global: false).
 // shortcut: the store is in memory, so each API instance counts on its own; use a
@@ -40,3 +41,14 @@ export const tokenRouteRateLimit = { max: 30, timeWindow: "15 minutes" };
 
 // Each call emails an address the caller chooses: keep it from becoming a spam relay.
 export const invitationEmailRateLimit = { max: 20, timeWindow: "1 hour" };
+
+// Each search pays for an embedding. Per user, so colleagues behind one address do not share it.
+export const searchRateLimit = {
+    max: 30,
+    timeWindow: "1 minute",
+    hook: "preHandler" as const,
+    keyGenerator: async (request: FastifyRequest) => (await authenticateRequest(request))?.user.id ?? request.ip,
+};
+
+// A retry sends the whole document to Voyage again.
+export const reindexRateLimit = { ...searchRateLimit, max: 10 };

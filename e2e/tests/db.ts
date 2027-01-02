@@ -59,3 +59,10 @@ export async function connectGoogle(email: string): Promise<void> {
   );
   if (result.rowCount !== 1) throw new Error(`no user ${email}`);
 }
+
+// Approval has no screen: an operator does it with `npm run ai:access`.
+export async function approveForAi(organizationId: string): Promise<void> {
+  await withTestDatabase((client) =>
+    client.query(`INSERT INTO "AiAccess" ("organizationId", "updatedAt") VALUES ($1, now())`, [organizationId])
+  );
+}

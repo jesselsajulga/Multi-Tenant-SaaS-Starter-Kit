@@ -14,6 +14,7 @@ import { featureFlagsRoutes } from "./feature-flags/routes";
 import { ssoRoutes } from "./auth/sso/routes";
 import { notificationRoutes } from "./notifications/routes.js";
 import { fileRoutes } from "./files/routes";
+import { aiRoutes } from "./ai/routes";
 import { safeErrorSummary, safeStackFrames } from "./storage/safe-error";
 
 import rawBody from "fastify-raw-body";
@@ -118,6 +119,7 @@ export function buildApp({ rateLimiting = process.env.NODE_ENV !== "test" } = {}
   app.register(notificationRoutes);
   app.register(folderRoutes);
   app.register(fileRoutes);
+  app.register(aiRoutes);
 
   return app;
 }
