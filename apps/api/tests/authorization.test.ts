@@ -1,8 +1,8 @@
-import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { buildApp } from '../src/app';
 import { FastifyInstance } from 'fastify';
-import { createTestUser, createTestOrg } from './test-utils';
+import { captureLogs, createTestUser, createTestOrg } from './test-utils';
 import { prisma } from '../src/db';
 
 describe('Authorization & RBAC', () => {
@@ -73,7 +73,7 @@ describe('Authorization & RBAC', () => {
 
   describe('Member Removal', () => {
     it('should allow OWNER to remove a member, without logging their address', async () => {
-      const logSpy = vi.spyOn(app.log, 'info');
+      const logs = captureLogs(app);
 
       const response = await request(app.server)
         .delete(`/organizations/${orgId}/members/${memberId}`)
@@ -82,7 +82,9 @@ describe('Authorization & RBAC', () => {
       expect(response.status).toBe(200);
       expect(response.body.message).toBe('Member removed successfully');
 
-      expect(JSON.stringify(logSpy.mock.calls)).not.toContain('@example.com');
+      expect(logs.text()).toContain('incoming request');
+      expect(logs.text()).not.toContain('@example.com');
+      logs.restore();
 
       // Verify membership was removed in database
       const membership = await prisma.organizationMember.findUnique({

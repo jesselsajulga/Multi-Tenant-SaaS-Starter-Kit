@@ -10,7 +10,7 @@ vi.mock('../src/email/transport', () => ({
 import { sendEmail } from '../src/email/transport';
 import { buildApp } from '../src/app';
 import { prisma } from '../src/db';
-import { createTestUser, createTestOrg } from './test-utils';
+import { captureLogs, createTestUser, createTestOrg } from './test-utils';
 
 const sent = vi.mocked(sendEmail);
 const tokenFrom = (text: string) => /invitations\/accept\?token=([a-f0-9]+)/.exec(text)?.[1];
@@ -61,7 +61,7 @@ describe('Invitation emails', () => {
 
     it('keeps the invitation when the email fails, says so, and logs no link', async () => {
       sent.mockRejectedValueOnce(new Error('connect ECONNREFUSED 127.0.0.1:1025'));
-      const logs = [vi.spyOn(app.log, 'info'), vi.spyOn(app.log, 'warn'), vi.spyOn(app.log, 'error')];
+      const logs = captureLogs(app);
       const email = `fail-${Date.now()}@example.com`;
 
       const res = await invite(email);
@@ -69,17 +69,19 @@ describe('Invitation emails', () => {
       expect(res.status).toBe(201);
       expect(res.body.emailSent).toBe(false);
       expect(await prisma.organizationInvitation.count({ where: { organizationId: orgId, email } })).toBe(1);
-      const logged = JSON.stringify(logs.flatMap((spy) => spy.mock.calls));
+      const logged = logs.text();
+      expect(logged).toContain('Invitation email failed');
       expect(logged).not.toContain('token=');
       expect(logged).not.toContain(email);
-      logs.forEach((spy) => spy.mockRestore());
+      logs.restore();
     });
 
     it('never logs the accept link, in any environment', async () => {
-      const info = vi.spyOn(app.log, 'info');
+      const logs = captureLogs(app);
       await invite(`nolog-${Date.now()}@example.com`);
-      expect(JSON.stringify(info.mock.calls)).not.toContain('invitations/accept?token=');
-      info.mockRestore();
+      expect(logs.text()).toContain('incoming request');
+      expect(logs.text()).not.toContain('invitations/accept?token=');
+      logs.restore();
     });
   });
 
@@ -112,18 +114,18 @@ describe('Invitation emails', () => {
     it('still revokes when the email fails, says so, and logs no address', async () => {
       const { id, email } = await invited();
       sent.mockRejectedValueOnce(new Error(`550 rejected ${email}`));
-      const logs = [vi.spyOn(app.log, 'info'), vi.spyOn(app.log, 'warn'), vi.spyOn(app.log, 'error')];
+      const logs = captureLogs(app);
 
       const res = await revoke(id);
 
       expect(res.status).toBe(200);
       expect(res.body.emailSent).toBe(false);
       expect((await prisma.organizationInvitation.findUniqueOrThrow({ where: { id } })).status).toBe('CANCELED');
-      const logged = JSON.stringify(logs.flatMap((spy) => spy.mock.calls));
-      expect(logs[2]).toHaveBeenCalled();
+      const logged = logs.text();
+      expect(logged).toMatch(/email failed/i);
       expect(logged).not.toContain(email);
       expect(logged).not.toContain('token=');
-      logs.forEach((spy) => spy.mockRestore());
+      logs.restore();
     });
 
     it('still revokes and emails when old notifications cannot be updated', async () => {

@@ -6,7 +6,7 @@ This file provides guidance for Claude Code when working in this repository. Fol
 
 Two independent npm applications; there is no root npm workspace.
 
-- `apps/api` — Fastify 5, TypeScript, Prisma 7.9.1, PostgreSQL, authentication, billing, storage, and background workers.
+- `apps/api` — Fastify 5, TypeScript, Prisma 7.10.1, PostgreSQL, authentication, billing, storage, and background workers.
 - `apps/web` — Next.js 16, React 19, Tailwind CSS 4, Radix UI, and Recharts.
 - `e2e` — Playwright browser tests; its own npm package (see `e2e/README.md`).
 - `packages/*` — currently empty and unused.

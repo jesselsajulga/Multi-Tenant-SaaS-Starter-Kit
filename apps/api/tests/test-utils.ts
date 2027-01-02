@@ -1,6 +1,17 @@
 import crypto from 'node:crypto';
 import request from 'supertest';
 import { FastifyInstance } from 'fastify';
+import { vi } from 'vitest';
+
+// Captures the log lines as written, after the app's serializers. A spy on app.log sees the raw
+// request object instead, which is never logged.
+export function captureLogs(app: FastifyInstance) {
+  const symbol = Object.getOwnPropertySymbols(app.log).find((s) => s.description === 'pino.stream');
+  if (!symbol) throw new Error('The logger has no pino stream');
+  const stream = (app.log as unknown as Record<symbol, { write(line: string): unknown }>)[symbol]!;
+  const write = vi.spyOn(stream, 'write');
+  return { text: () => write.mock.calls.map(([line]) => line).join(''), restore: () => write.mockRestore() };
+}
 
 // The app's proof that the user owns their address, which sending invitations requires.
 export async function markEmailVerified(userId: string) {
