@@ -483,6 +483,9 @@ The `e2e` job runs the browser tests against its own Postgres service (database 
 in the job) and a throwaway Silo container with CI-only credentials. The `build-and-test` job also
 runs web lint (errors fail it) and the web unit tests. CI uses Node 24.
 
+The `security` job scans the full git history for secrets (Gitleaks, pinned by checksum, values redacted) and
+fails on high or critical `npm audit` findings. The workflow token is read-only.
+
 Preserve this isolation. Never redirect CI integration tests to a developer database or real Silo bucket.
 
 ## 11. Frontend
