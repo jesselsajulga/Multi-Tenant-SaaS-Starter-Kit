@@ -6,7 +6,7 @@ clone, configure and deploy, with tenant isolation they can trust.
 **Scope:** a *starter kit*: auth, workspaces, teams, billing, projects and files, done properly.
 Product features (tasks, timelines, links) are optional extras, decided at the end.
 
-Last updated 2027-01-01. Reviewed 2026-12-16 against the code, 54 commits (2026-08-22 → 2026-12-09), 29 migrations,
+Last updated 2027-01-02. Reviewed 2026-12-16 against the code, 54 commits (2026-08-22 → 2026-12-09), 29 migrations,
 49 API routes and 17 web pages. Status: `[x]` done and verified, `[~]` partly done, `[ ]` not started.
 
 ---
@@ -215,7 +215,9 @@ passes and the privilege migration. One accident loses it.
 - [x] Phase 3 database roles done (no superuser connection)
 - [ ] Frontend security headers (CSP, frame-ancestors, referrer policy)
 - [ ] Trusted proxy config; shared rate-limit store for more than one API instance
-- [ ] Dependency audit; remove unused deps (`@fastify/multipart`)
+- [~] Dependency audit: known alerts in both apps fixed 2027-01-02 (Next.js 16.5.3, Fastify 5.12.10, Prisma 7.10.1).
+      `effect` and `mysql2` are overridden in `apps/api` because Prisma 7 pins vulnerable versions; drop the overrides
+      when it no longer does. Left: remove unused deps (`@fastify/multipart`), audit in CI
 - [ ] Production config: secure cookies, `FRONTEND_URL`, Stripe live keys, S3 bucket + CORS per env
 - [ ] Deployment and rollback procedure; migrations in the deploy pipeline
 - [ ] Backups with a tested restore (including storage ownership marker handling)
